@@ -1,0 +1,27 @@
+@import "tailwindcss";
+
+:root {
+  --bg-canvas: #08090a;
+  --bg-sidebar: #101113;
+  --bg-elevated: #16171a;
+  --bg-hover: #1d1f24;
+  --border-hairline: rgba(255, 255, 255, 0.06);
+  --text-primary: #f7f8f8;
+  --text-muted: #8a8f98;
+  --accent: #5e6ad2;
+}
+
+html,
+body,
+#root {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background-color: #08090a;
+  color: #f7f8f8;
+  font-family: 'Inter', 'Geist', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: 13px;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+}

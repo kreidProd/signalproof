@@ -1,0 +1,14 @@
+.env
+.env.*
+!.env.example
+.dev.vars
+node_modules/
+dist/
+target/
+*.db
+*.db-wal
+*.db-shm
+playwright-report/
+test-results/
+.DS_Store
+commanddesk/artifacts/screenshots/
