@@ -1,0 +1,191 @@
+import { invoke } from '@tauri-apps/api/core';
+import type {
+  BootstrapPayload,
+  Comment,
+  Issue,
+  IssueDetail,
+  IssueState,
+  Killswitches,
+  Milestone,
+  MilestoneStatus,
+  TelemetryPayload,
+  TriageResult,
+} from '../types/domain';
+
+export interface CreateIssueInput {
+  project_id: string;
+  milestone_id?: string | null;
+  parent_id?: string | null;
+  title: string;
+  description_md?: string;
+  state?: IssueState;
+  priority?: number;
+  needs_user_input?: boolean;
+  labels?: string[];
+  blocked_by?: string[];
+}
+
+export interface UpdateIssueInput {
+  title?: string;
+  description_md?: string;
+  state?: IssueState;
+  priority?: number;
+  needs_user_input?: boolean;
+  milestone_id?: string | null;
+  parent_id?: string | null;
+  labels?: string[];
+  blocked_by?: string[];
+  sort_order?: number;
+}
+
+export interface CreateMilestoneInput {
+  project_id: string;
+  name: string;
+  start_date: string;
+  target_date: string;
+  status?: MilestoneStatus;
+  description?: string;
+}
+
+export interface UpdateMilestoneInput {
+  name?: string;
+  start_date?: string;
+  target_date?: string;
+  status?: MilestoneStatus;
+  description?: string;
+}
+
+function isTauriRuntime(): boolean {
+  return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+}
+
+async function httpRequest<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(path, {
+    headers: { 'Content-Type': 'application/json', ...(init?.headers ?? {}) },
+    ...init,
+  });
+  if (!res.ok) {
+    const text = await res.text().catch(() => '');
+    throw new Error(text || `HTTP ${res.status} on ${path}`);
+  }
+  return (await res.json()) as T;
+}
+
+async function transport<T>(
+  tauriCmd: string,
+  tauriArgs: Record<string, unknown>,
+  httpPath: string,
+  httpInit?: RequestInit,
+): Promise<T> {
+  if (isTauriRuntime()) {
+    return invoke<T>(tauriCmd, tauriArgs);
+  }
+  return httpRequest<T>(httpPath, httpInit);
+}
+
+export const api = {
+  bootstrap(): Promise<BootstrapPayload> {
+    return transport('cmd_bootstrap', {}, '/api/bootstrap');
+  },
+
+  getIssueDetail(issueId: string): Promise<IssueDetail> {
+    return transport('cmd_get_issue_detail', { issueId }, `/api/issues/${encodeURIComponent(issueId)}`);
+  },
+
+  createIssue(input: CreateIssueInput): Promise<Issue> {
+    return transport('cmd_create_issue', { input }, '/api/issues', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  },
+
+  updateIssue(issueId: string, patch: UpdateIssueInput): Promise<Issue> {
+    return transport('cmd_update_issue', { issueId, patch }, `/api/issues/${encodeURIComponent(issueId)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    });
+  },
+
+  addComment(issueId: string, bodyMd: string, author = 'kendall'): Promise<Comment> {
+    return transport(
+      'cmd_add_comment',
+      { issueId, bodyMd, author },
+      `/api/issues/${encodeURIComponent(issueId)}/comments`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ body_md: bodyMd, author }),
+      },
+    );
+  },
+
+  createMilestone(input: CreateMilestoneInput): Promise<Milestone> {
+    return transport('cmd_create_milestone', { input }, '/api/milestones', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  },
+
+  updateMilestone(milestoneId: string, patch: UpdateMilestoneInput): Promise<Milestone> {
+    return transport(
+      'cmd_update_milestone',
+      { milestoneId, patch },
+      `/api/milestones/${encodeURIComponent(milestoneId)}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(patch),
+      },
+    );
+  },
+
+  autoTriage(): Promise<TriageResult> {
+    return transport('cmd_auto_triage', {}, '/api/triage', { method: 'POST' });
+  },
+
+  getTelemetry(): Promise<TelemetryPayload> {
+    return transport('cmd_get_telemetry', {}, '/api/telemetry');
+  },
+
+  setKillswitches(patch: Partial<Killswitches>): Promise<Killswitches> {
+    return transport('cmd_set_killswitches', { patch }, '/api/killswitches', {
+      method: 'POST',
+      body: JSON.stringify(patch),
+    });
+  },
+};
+
+export function subscribeEvents(onSync: () => void): () => void {
+  if (typeof window === 'undefined' || typeof EventSource === 'undefined') {
+    return () => undefined;
+  }
+  const es = new EventSource('/api/events');
+  const handler = () => onSync();
+  es.addEventListener('sync', handler);
+  es.onmessage = handler;
+  es.onerror = () => {
+    // EventSource handles automatic reconnects silently.
+  };
+  return () => {
+    es.removeEventListener('sync', handler);
+    es.close();
+  };
+}
+
+export async function notifyNeedsInput(count: number): Promise<void> {
+  if (!isTauriRuntime()) return;
+  try {
+    const mod = await import('@tauri-apps/plugin-notification');
+    let granted = await mod.isPermissionGranted();
+    if (!granted) {
+      const perm = await mod.requestPermission();
+      granted = perm === 'granted';
+    }
+    if (granted) {
+      mod.sendNotification({
+        title: 'CommandDesk: Needs Input',
+        body: `${count} issue${count === 1 ? '' : 's'} waiting for your decision.`,
+      });
+    }
+  } catch {
+    // Notification plugin unavailable or permission denied; fail silently.
+  }
+}
