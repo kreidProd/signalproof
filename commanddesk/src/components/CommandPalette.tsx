@@ -15,36 +15,39 @@ function PaletteModal() {
   const issues = useCommandStore((s) => s.issues);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/60 pt-[14vh] px-4">
+    <div
+      className="fixed inset-0 z-50 flex items-start justify-center px-4 pt-[14vh]"
+      style={{ backgroundColor: 'var(--cd-backdrop)' }}
+    >
       <div
         data-testid="command-palette"
-        className="w-full max-w-[540px] overflow-hidden rounded-lg border border-white/[0.08] bg-[#16171A] shadow-2xl"
+        className="cd-card w-full max-w-[540px] overflow-hidden shadow-2xl"
       >
         <Command label="Command Palette">
-          <div className="border-b border-white/[0.06] px-3 py-2">
+          <div className="border-b border-[var(--cd-border)] px-3.5 py-2.5">
             <Command.Input
               data-testid="command-palette-input"
               autoFocus
               placeholder="Type a command or search issues..."
-              className="w-full bg-transparent text-[13px] text-[#F7F8F8] placeholder-[#8A8F98] outline-none"
+              className="w-full bg-transparent text-[13.5px] text-[var(--cd-text)] placeholder-[var(--cd-muted)] outline-none"
             />
           </div>
-          <Command.List className="max-h-[340px] overflow-y-auto p-1.5 text-[13px]">
-            <Command.Empty className="px-3 py-6 text-center text-[12px] text-[#8A8F98]">
+          <Command.List className="max-h-[340px] overflow-y-auto p-2 text-[13px]">
+            <Command.Empty className="px-3 py-6 text-center text-[12.5px] text-[var(--cd-muted)]">
               No matching commands or issues.
             </Command.Empty>
 
-            <Command.Group heading="Actions" className="px-2 py-1 text-[11px] font-medium text-[#8A8F98]">
+            <Command.Group heading="Actions" className="px-2 py-1 text-[11px] font-semibold text-[var(--cd-muted)]">
               <Command.Item
                 onSelect={() => setActiveModal('quick_create')}
-                className="flex cursor-pointer items-center justify-between rounded px-2 py-1.5 text-[#F7F8F8] aria-selected:bg-[#1D1F24]"
+                className="flex cursor-pointer items-center justify-between rounded-lg px-2.5 py-2 text-[var(--cd-text)] aria-selected:bg-[var(--cd-hover)]"
               >
                 <span>Create new issue</span>
-                <kbd className="rounded bg-[#101113] px-1.5 py-0.5 text-[11px] text-[#8A8F98]">C</kbd>
+                <kbd className="rounded border border-[var(--cd-border)] bg-[var(--cd-subtle)] px-1.5 py-0.5 text-[11px] text-[var(--cd-muted)]">C</kbd>
               </Command.Item>
               <Command.Item
                 onSelect={() => setActiveModal('new_milestone')}
-                className="flex cursor-pointer items-center justify-between rounded px-2 py-1.5 text-[#F7F8F8] aria-selected:bg-[#1D1F24]"
+                className="flex cursor-pointer items-center justify-between rounded-lg px-2.5 py-2 text-[var(--cd-text)] aria-selected:bg-[var(--cd-hover)]"
               >
                 <span>Create 2-week milestone</span>
               </Command.Item>
@@ -53,7 +56,7 @@ function PaletteModal() {
                   setActiveModal(null);
                   void runAutoTriage();
                 }}
-                className="flex cursor-pointer items-center justify-between rounded px-2 py-1.5 text-[#F7F8F8] aria-selected:bg-[#1D1F24]"
+                className="flex cursor-pointer items-center justify-between rounded-lg px-2.5 py-2 text-[var(--cd-text)] aria-selected:bg-[var(--cd-hover)]"
               >
                 <span>Run Auto-Triage</span>
               </Command.Item>
@@ -62,7 +65,7 @@ function PaletteModal() {
                   setViewMode('list');
                   setActiveModal(null);
                 }}
-                className="flex cursor-pointer items-center justify-between rounded px-2 py-1.5 text-[#F7F8F8] aria-selected:bg-[#1D1F24]"
+                className="flex cursor-pointer items-center justify-between rounded-lg px-2.5 py-2 text-[var(--cd-text)] aria-selected:bg-[var(--cd-hover)]"
               >
                 <span>Switch to List view</span>
               </Command.Item>
@@ -71,19 +74,19 @@ function PaletteModal() {
                   setViewMode('board');
                   setActiveModal(null);
                 }}
-                className="flex cursor-pointer items-center justify-between rounded px-2 py-1.5 text-[#F7F8F8] aria-selected:bg-[#1D1F24]"
+                className="flex cursor-pointer items-center justify-between rounded-lg px-2.5 py-2 text-[var(--cd-text)] aria-selected:bg-[var(--cd-hover)]"
               >
                 <span>Switch to Board view</span>
               </Command.Item>
             </Command.Group>
 
-            <Command.Group heading="Navigation" className="px-2 py-1 text-[11px] font-medium text-[#8A8F98]">
+            <Command.Group heading="Navigation" className="px-2 py-1 text-[11px] font-semibold text-[var(--cd-muted)]">
               <Command.Item
                 onSelect={() => {
                   setActiveNav('all');
                   setActiveModal(null);
                 }}
-                className="cursor-pointer rounded px-2 py-1.5 text-[#F7F8F8] aria-selected:bg-[#1D1F24]"
+                className="cursor-pointer rounded-lg px-2.5 py-2 text-[var(--cd-text)] aria-selected:bg-[var(--cd-hover)]"
               >
                 Go to All Issues
               </Command.Item>
@@ -92,7 +95,7 @@ function PaletteModal() {
                   setActiveNav('needs_input');
                   setActiveModal(null);
                 }}
-                className="cursor-pointer rounded px-2 py-1.5 text-[#F7F8F8] aria-selected:bg-[#1D1F24]"
+                className="cursor-pointer rounded-lg px-2.5 py-2 text-[var(--cd-text)] aria-selected:bg-[var(--cd-hover)]"
               >
                 Go to Needs Input
               </Command.Item>
@@ -101,7 +104,7 @@ function PaletteModal() {
                   setActiveNav('timeline');
                   setActiveModal(null);
                 }}
-                className="cursor-pointer rounded px-2 py-1.5 text-[#F7F8F8] aria-selected:bg-[#1D1F24]"
+                className="cursor-pointer rounded-lg px-2.5 py-2 text-[var(--cd-text)] aria-selected:bg-[var(--cd-hover)]"
               >
                 Go to Milestones Timeline
               </Command.Item>
@@ -110,13 +113,13 @@ function PaletteModal() {
                   setActiveNav('command_center');
                   setActiveModal(null);
                 }}
-                className="cursor-pointer rounded px-2 py-1.5 text-[#F7F8F8] aria-selected:bg-[#1D1F24]"
+                className="cursor-pointer rounded-lg px-2.5 py-2 text-[var(--cd-text)] aria-selected:bg-[var(--cd-hover)]"
               >
                 Go to Agent Command Center
               </Command.Item>
             </Command.Group>
 
-            <Command.Group heading="Issues" className="px-2 py-1 text-[11px] font-medium text-[#8A8F98]">
+            <Command.Group heading="Issues" className="px-2 py-1 text-[11px] font-semibold text-[var(--cd-muted)]">
               {issues.slice(0, 30).map((iss) => (
                 <Command.Item
                   key={iss.id}
@@ -125,10 +128,10 @@ function PaletteModal() {
                     setActiveModal(null);
                     void openDrawer(iss.id);
                   }}
-                  className="flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-[#F7F8F8] aria-selected:bg-[#1D1F24]"
+                  className="flex cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-[var(--cd-text)] aria-selected:bg-[var(--cd-hover)]"
                 >
                   <IssueStatusIcon state={iss.state} size={13} />
-                  <span className="font-mono text-[11px] text-[#8A8F98]">{iss.identifier}</span>
+                  <span className="font-mono text-[11px] text-[var(--cd-muted)]">{iss.identifier}</span>
                   <span className="truncate">{iss.title}</span>
                 </Command.Item>
               ))}
@@ -284,12 +287,12 @@ function IssuePickers() {
 
   if (activeModal === 'status_picker') {
     return (
-      <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/50 pt-[18vh] px-4">
+      <div className="fixed inset-0 z-50 flex items-start justify-center px-4 pt-[18vh]" style={{ backgroundColor: 'var(--cd-backdrop)' }}>
         <div
           data-testid="status-picker"
-          className="w-full max-w-[280px] rounded-lg border border-white/[0.08] bg-[#16171A] p-1.5 shadow-2xl"
+          className="cd-card w-full max-w-[280px] p-1.5 shadow-2xl"
         >
-          <div className="px-2 py-1 text-[11px] font-medium text-[#8A8F98]">
+          <div className="px-2.5 py-1.5 text-[11px] font-semibold text-[var(--cd-muted)]">
             Set Status · {targetIssue.identifier}
           </div>
           {STATE_ORDER.map((s) => (
@@ -301,7 +304,7 @@ function IssuePickers() {
                 void updateIssueOptimistic(targetIssue.id, { state: s });
                 setActiveModal(null);
               }}
-              className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-[13px] text-[#F7F8F8] hover:bg-[#1D1F24]"
+              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[13px] text-[var(--cd-text)] hover:bg-[var(--cd-hover)]"
             >
               <IssueStatusIcon state={s} />
               <span>{STATE_LABELS[s]}</span>
@@ -314,12 +317,12 @@ function IssuePickers() {
 
   if (activeModal === 'priority_picker') {
     return (
-      <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/50 pt-[18vh] px-4">
+      <div className="fixed inset-0 z-50 flex items-start justify-center px-4 pt-[18vh]" style={{ backgroundColor: 'var(--cd-backdrop)' }}>
         <div
           data-testid="priority-picker"
-          className="w-full max-w-[280px] rounded-lg border border-white/[0.08] bg-[#16171A] p-1.5 shadow-2xl"
+          className="cd-card w-full max-w-[280px] p-1.5 shadow-2xl"
         >
-          <div className="px-2 py-1 text-[11px] font-medium text-[#8A8F98]">
+          <div className="px-2.5 py-1.5 text-[11px] font-semibold text-[var(--cd-muted)]">
             Set Priority · {targetIssue.identifier}
           </div>
           {[1, 2, 3, 4, 0].map((p) => (
@@ -331,7 +334,7 @@ function IssuePickers() {
                 void updateIssueOptimistic(targetIssue.id, { priority: p });
                 setActiveModal(null);
               }}
-              className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-[13px] text-[#F7F8F8] hover:bg-[#1D1F24]"
+              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[13px] text-[var(--cd-text)] hover:bg-[var(--cd-hover)]"
             >
               <PriorityIcon priority={p} />
               <span>{PRIORITY_LABELS[p]}</span>
@@ -344,14 +347,14 @@ function IssuePickers() {
 
   if (activeModal === 'label_picker') {
     return (
-      <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/50 pt-[18vh] px-4">
+      <div className="fixed inset-0 z-50 flex items-start justify-center px-4 pt-[18vh]" style={{ backgroundColor: 'var(--cd-backdrop)' }}>
         <div
           data-testid="label-picker"
-          className="w-full max-w-[280px] rounded-lg border border-white/[0.08] bg-[#16171A] p-1.5 shadow-2xl"
+          className="cd-card w-full max-w-[280px] p-1.5 shadow-2xl"
         >
-          <div className="flex items-center justify-between px-2 py-1 text-[11px] font-medium text-[#8A8F98]">
+          <div className="flex items-center justify-between px-2.5 py-1.5 text-[11px] font-semibold text-[var(--cd-muted)]">
             <span>Toggle Labels · {targetIssue.identifier}</span>
-            <button type="button" onClick={() => setActiveModal(null)} className="text-[#8A8F98] hover:text-[#F7F8F8]">
+            <button type="button" onClick={() => setActiveModal(null)} className="text-[var(--cd-muted)] hover:text-[var(--cd-text)]">
               Done
             </button>
           </div>
@@ -367,13 +370,13 @@ function IssuePickers() {
                     : [...targetIssue.labels, lbl.id];
                   void updateIssueOptimistic(targetIssue.id, { labels: next });
                 }}
-                className="flex w-full items-center justify-between rounded px-2 py-1.5 text-left text-[13px] text-[#F7F8F8] hover:bg-[#1D1F24]"
+                className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-[13px] text-[var(--cd-text)] hover:bg-[var(--cd-hover)]"
               >
                 <span className="flex items-center gap-2">
                   <span className="h-2 w-2 rounded-full" style={{ backgroundColor: lbl.color }} />
                   <span>{lbl.name}</span>
                 </span>
-                {active && <span className="text-[11px] text-[#5E6AD2]">Active</span>}
+                {active && <span className="text-[11px] font-semibold text-[var(--cd-text)]">Active</span>}
               </button>
             );
           })}

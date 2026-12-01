@@ -79,18 +79,21 @@ export function NewMilestoneModal() {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4"
+      style={{ backgroundColor: 'var(--cd-backdrop)' }}
+    >
       <form
         data-testid="milestone-modal"
         onSubmit={(e) => void handleSubmit(e)}
-        className="w-full max-w-[420px] space-y-4 rounded-lg border border-white/[0.08] bg-[#16171A] p-4 shadow-2xl"
+        className="cd-card w-full max-w-[440px] space-y-4 p-5 shadow-2xl"
       >
         <div className="flex items-center justify-between">
-          <h2 className="text-[14px] font-semibold text-[#F7F8F8]">New 2-Week Milestone</h2>
+          <h2 className="text-[15px] font-semibold text-[var(--cd-text)]">New 2-Week Milestone</h2>
           <button
             type="button"
             onClick={() => setActiveModal(null)}
-            className="rounded p-1 text-[#8A8F98] hover:text-[#F7F8F8]"
+            className="rounded-lg p-1.5 text-[var(--cd-muted)] hover:bg-[var(--cd-hover)] hover:text-[var(--cd-text)]"
             aria-label="Close"
           >
             <X className="h-4 w-4" />
@@ -99,11 +102,11 @@ export function NewMilestoneModal() {
 
         <div className="space-y-3">
           <label className="block space-y-1">
-            <span className="text-[12px] text-[#8A8F98]">Project</span>
+            <span className="text-[12px] font-medium text-[var(--cd-muted)]">Project</span>
             <select
               value={resolvedProjectId}
               onChange={(e) => setProjectId(e.target.value)}
-              className="h-8 w-full rounded border border-white/[0.06] bg-[#101113] px-2.5 text-[13px] text-[#F7F8F8] outline-none focus:border-[#5E6AD2]"
+              className="h-9 w-full rounded-lg border border-[var(--cd-border)] bg-[var(--cd-subtle)] px-3 text-[13px] text-[var(--cd-text)] outline-none focus:border-[var(--cd-border-strong)]"
             >
               {projects.map((p) => (
                 <option key={p.id} value={p.id}>
@@ -114,7 +117,7 @@ export function NewMilestoneModal() {
           </label>
 
           <label className="block space-y-1">
-            <span className="text-[12px] text-[#8A8F98]">Milestone Name</span>
+            <span className="text-[12px] font-medium text-[var(--cd-muted)]">Milestone Name</span>
             <input
               data-testid="milestone-name-input"
               type="text"
@@ -123,23 +126,23 @@ export function NewMilestoneModal() {
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="Sprint 4: Scanner Hardening"
-              className="h-8 w-full rounded border border-white/[0.06] bg-[#101113] px-2.5 text-[13px] text-[#F7F8F8] placeholder-[#8A8F98] outline-none focus:border-[#5E6AD2]"
+              className="h-9 w-full rounded-lg border border-[var(--cd-border)] bg-[var(--cd-subtle)] px-3 text-[13px] text-[var(--cd-text)] placeholder-[var(--cd-muted)] outline-none focus:border-[var(--cd-border-strong)]"
             />
           </label>
 
           <div className="grid grid-cols-2 gap-3">
             <label className="block space-y-1">
-              <span className="text-[12px] text-[#8A8F98]">Start Date</span>
+              <span className="text-[12px] font-medium text-[var(--cd-muted)]">Start Date</span>
               <input
                 data-testid="milestone-start-input"
                 type="date"
                 value={startDate}
                 onChange={(e) => handleStartChange(e.target.value)}
-                className="h-8 w-full rounded border border-white/[0.06] bg-[#101113] px-2.5 text-[13px] text-[#F7F8F8] outline-none focus:border-[#5E6AD2]"
+                className="h-9 w-full rounded-lg border border-[var(--cd-border)] bg-[var(--cd-subtle)] px-3 text-[13px] text-[var(--cd-text)] outline-none focus:border-[var(--cd-border-strong)]"
               />
             </label>
             <label className="block space-y-1">
-              <span className="text-[12px] text-[#8A8F98]">Target Date (+14d)</span>
+              <span className="text-[12px] font-medium text-[var(--cd-muted)]">Target Date (+14d)</span>
               <input
                 data-testid="milestone-target-input"
                 type="date"
@@ -148,25 +151,17 @@ export function NewMilestoneModal() {
                   setTargetEdited(true);
                   setTargetDate(e.target.value);
                 }}
-                className="h-8 w-full rounded border border-white/[0.06] bg-[#101113] px-2.5 text-[13px] text-[#F7F8F8] outline-none focus:border-[#5E6AD2]"
+                className="h-9 w-full rounded-lg border border-[var(--cd-border)] bg-[var(--cd-subtle)] px-3 text-[13px] text-[var(--cd-text)] outline-none focus:border-[var(--cd-border-strong)]"
               />
             </label>
           </div>
         </div>
 
         <div className="flex justify-end gap-2.5 pt-1">
-          <button
-            type="button"
-            onClick={() => setActiveModal(null)}
-            className="cd-btn-secondary"
-          >
+          <button type="button" onClick={() => setActiveModal(null)} className="cd-btn-secondary">
             Cancel
           </button>
-          <button
-            data-testid="milestone-submit-btn"
-            type="submit"
-            className="cd-btn-primary"
-          >
+          <button data-testid="milestone-submit-btn" type="submit" className="cd-btn-primary">
             Create Milestone
           </button>
         </div>
@@ -189,12 +184,16 @@ export function MilestonesTimeline() {
   }, [projects]);
 
   return (
-    <div data-testid="milestones-timeline" className="flex-1 overflow-y-auto bg-[#08090A] p-6 lg:p-7">
+    <div data-testid="milestones-timeline" className="flex-1 overflow-y-auto bg-[var(--cd-canvas)] p-6 lg:p-7">
       <div className="w-full space-y-5">
         <div className="flex items-center justify-between">
           <div>
-            <h1 className="text-[18px] font-semibold tracking-tight text-[#F7F8F8]">2-Week Sprint Milestones</h1>
-            <p className="mt-0.5 text-[13px] text-[#8A8F98]">Track sprint velocity, blocked work, and target dates.</p>
+            <h1 className="text-[20px] font-semibold tracking-tight text-[var(--cd-text)]">
+              2-Week Sprint Milestones
+            </h1>
+            <p className="mt-0.5 text-[13.5px] text-[var(--cd-muted)]">
+              Track sprint velocity, blocked work, and target dates.
+            </p>
           </div>
           <button
             type="button"
@@ -214,22 +213,28 @@ export function MilestonesTimeline() {
               <div
                 key={ms.id}
                 onClick={() => setActiveNav(`milestone:${ms.id}`)}
-                className="cursor-pointer space-y-3.5 rounded-xl border border-white/[0.08] bg-[#13151B] p-5 shadow-[0_2px_8px_rgba(0,0,0,0.4),inset_0_1px_0_rgba(255,255,255,0.05)] transition-colors hover:border-white/[0.16] hover:bg-[#171A22]"
+                className="cd-card cursor-pointer space-y-3.5 p-5 transition-colors hover:border-[var(--cd-border-strong)]"
               >
                 <div className="flex items-center justify-between gap-3">
                   <div className="flex items-center gap-2.5">
                     <ProgressRing pct={stats.pct} size={18} />
-                    <span className="text-[15px] font-semibold text-[#F7F8F8]">{ms.name}</span>
-                    <span className="rounded-md bg-[#1E223D] px-2.5 py-0.5 text-[11.5px] font-medium text-[#C7D2FE]">
+                    <span className="text-[15px] font-semibold text-[var(--cd-text)]">{ms.name}</span>
+                    <span
+                      className="rounded-md px-2.5 py-0.5 text-[11.5px] font-semibold"
+                      style={{ backgroundColor: 'var(--cd-indigo-bg)', color: 'var(--cd-indigo-fg)' }}
+                    >
                       {projectNames.get(ms.project_id) ?? 'Project'}
                     </span>
                     {ms.status === 'active' && (
-                      <span className="rounded-md bg-[#0F2E22] px-2 py-0.5 text-[11px] font-semibold text-[#6EE7B7]">
+                      <span
+                        className="rounded-md px-2 py-0.5 text-[11px] font-semibold"
+                        style={{ backgroundColor: 'var(--cd-emerald-bg)', color: 'var(--cd-emerald-fg)' }}
+                      >
                         ACTIVE
                       </span>
                     )}
                   </div>
-                  <div className="flex items-center gap-1.5 text-[12.5px] text-[#9EA3AE]">
+                  <div className="flex items-center gap-1.5 text-[12.5px] text-[var(--cd-muted)]">
                     <Calendar className="h-4 w-4" />
                     <span>
                       {formatShortDate(ms.start_date)} – {formatShortDate(ms.target_date)}
@@ -237,13 +242,13 @@ export function MilestonesTimeline() {
                   </div>
                 </div>
 
-                <div className="flex h-3 w-full overflow-hidden rounded-full bg-[#1D202A]">
+                <div className="flex h-3 w-full overflow-hidden rounded-full bg-[var(--cd-subtle)]">
                   <div style={{ width: `${(stats.done / total) * 100}%` }} className="bg-[#6366F1]" />
                   <div style={{ width: `${(stats.inProgress / total) * 100}%` }} className="bg-[#06B6D4]" />
                   <div style={{ width: `${(stats.blocked / total) * 100}%` }} className="bg-[#EF4444]" />
                 </div>
 
-                <div className="flex items-center justify-between text-[12.5px] text-[#9EA3AE]">
+                <div className="flex items-center justify-between text-[12.5px] text-[var(--cd-muted)]">
                   <span>
                     {stats.done}/{stats.total} completed ({stats.pct}%)
                   </span>

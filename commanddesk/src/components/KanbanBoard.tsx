@@ -11,12 +11,24 @@ import {
   type DragEndEvent,
   type DragStartEvent,
 } from '@dnd-kit/core';
+import { Calendar } from 'lucide-react';
 import { STATE_LABELS, STATE_ORDER } from '../lib/filterIssues';
+import { formatShortDate } from '../lib/milestoneDates';
 import { useCommandStore } from '../store/useCommandStore';
 import type { Issue, IssueState } from '../types/domain';
-import { IssueStatusIcon, PriorityIcon } from './IssueStatusIcon';
+import { IssueStatusIcon, PriorityIcon, ProgressRing } from './IssueStatusIcon';
 
 const COLUMN_WINDOW_SIZE = 40;
+
+const STATE_PCT: Record<IssueState, number> = {
+  backlog: 0,
+  todo: 20,
+  in_progress: 55,
+  in_review: 85,
+  blocked: 40,
+  done: 100,
+  canceled: 100,
+};
 
 interface KanbanCardProps {
   issue: Issue;
@@ -24,18 +36,36 @@ interface KanbanCardProps {
 }
 
 function KanbanCardBody({ issue }: { issue: Issue }) {
+  const pct = STATE_PCT[issue.state] ?? 0;
+  const shortDate = issue.updated_at ? formatShortDate(issue.updated_at.slice(0, 10)) : 'Nov 30';
+
   return (
-    <div className="space-y-2.5 rounded-lg border border-white/[0.08] bg-[#15161B] p-3.5 text-[13px] shadow-[0_1px_2px_rgba(0,0,0,0.4),inset_0_1px_0_rgba(255,255,255,0.04)] transition-colors hover:border-white/[0.16] hover:bg-[#191B22]">
+    <div className="space-y-3 rounded-xl border border-[var(--cd-border)] bg-[var(--cd-surface)] p-4 text-[13px] shadow-[var(--cd-shadow-card)] transition-colors hover:border-[var(--cd-border-strong)]">
       <div className="flex items-center justify-between gap-2">
-        <span className="font-mono text-[11.5px] text-[#8A8F98]">{issue.identifier}</span>
+        <span className="font-mono text-[11.5px] font-medium text-[var(--cd-muted)]">{issue.identifier}</span>
         <PriorityIcon priority={issue.priority} size={14} />
       </div>
-      <p className="line-clamp-2 text-[13px] font-medium leading-snug text-[#F7F8F8]">{issue.title}</p>
-      {issue.needs_user_input && (
-        <span className="inline-block rounded-md bg-[#1E223D] px-2 py-0.5 text-[11.5px] font-medium text-[#B8C0FF]">
-          Needs Input
+      <p className="line-clamp-2 text-[13.5px] font-medium leading-snug text-[var(--cd-text)]">{issue.title}</p>
+      <div className="flex items-center justify-between gap-2 pt-1">
+        <span className="flex items-center gap-1 text-[11.5px] text-[var(--cd-muted)]">
+          <Calendar className="h-3.5 w-3.5" />
+          <span>{shortDate}</span>
         </span>
-      )}
+        <div className="flex items-center gap-1.5">
+          {issue.needs_user_input && (
+            <span
+              className="rounded-md px-2 py-0.5 text-[11px] font-semibold"
+              style={{ backgroundColor: 'var(--cd-amber-bg)', color: 'var(--cd-amber-fg)' }}
+            >
+              Needs Input
+            </span>
+          )}
+          <span className="flex items-center gap-1 rounded-md border border-[var(--cd-border)] bg-[var(--cd-subtle)] px-2 py-0.5 text-[11px] font-medium text-[var(--cd-muted)]">
+            <ProgressRing pct={pct} size={12} />
+            <span>{pct}%</span>
+          </span>
+        </div>
+      </div>
     </div>
   );
 }
@@ -46,9 +76,7 @@ function DraggableKanbanCard({ issue, onOpen }: KanbanCardProps) {
     data: { state: issue.state },
   });
 
-  const style = transform
-    ? { transform: `translate3d(${transform.x}px, ${transform.y}px, 0)` }
-    : undefined;
+  const style = transform ? { transform: `translate3d(${transform.x}px, ${transform.y}px, 0)` } : undefined;
 
   return (
     <div
@@ -82,14 +110,16 @@ function KanbanColumn({ state, issues, showAll, onShowMore, onOpen }: KanbanColu
     <div
       ref={setNodeRef}
       data-testid={`kanban-column-${state}`}
-      className={`flex h-full w-[288px] shrink-0 flex-col rounded-xl border border-white/[0.07] bg-[#0E0F12] transition-colors ${
-        isOver ? 'border-[#5E6AD2]/60 bg-[#16171A]/70' : ''
+      className={`flex h-full w-[292px] shrink-0 flex-col rounded-2xl border border-[var(--cd-border)] bg-[var(--cd-subtle)] transition-colors ${
+        isOver ? 'border-[var(--cd-border-strong)] bg-[var(--cd-hover)]' : ''
       }`}
     >
-      <div className="flex h-11 shrink-0 items-center gap-2 border-b border-white/[0.06] px-3.5">
+      <div className="flex h-11 shrink-0 items-center gap-2 px-3.5">
         <IssueStatusIcon state={state} />
-        <span className="text-[13px] font-medium text-[#F7F8F8]">{STATE_LABELS[state]}</span>
-        <span className="ml-auto rounded-md bg-[#16171A] px-2 py-0.5 text-[11.5px] text-[#8A8F98]">{issues.length}</span>
+        <span className="text-[13px] font-semibold text-[var(--cd-text)]">{STATE_LABELS[state]}</span>
+        <span className="ml-auto rounded-md bg-[var(--cd-surface)] px-2 py-0.5 text-[11.5px] font-medium text-[var(--cd-muted)]">
+          {issues.length}
+        </span>
       </div>
 
       <div className="flex-1 space-y-2.5 overflow-y-auto p-2.5">
@@ -97,11 +127,7 @@ function KanbanColumn({ state, issues, showAll, onShowMore, onOpen }: KanbanColu
           <DraggableKanbanCard key={issue.id} issue={issue} onOpen={onOpen} />
         ))}
         {remaining > 0 && (
-          <button
-            type="button"
-            onClick={onShowMore}
-            className="cd-btn-secondary w-full !h-9 text-[12.5px]"
-          >
+          <button type="button" onClick={onShowMore} className="cd-btn-secondary w-full !h-9 text-[12.5px]">
             Show more ({remaining})
           </button>
         )}
@@ -146,32 +172,30 @@ export function KanbanBoard({ issues }: KanbanBoardProps) {
 
   function handleDragEnd(event: DragEndEvent) {
     setActiveDragId(null);
-    const { active, over } = event;
-    if (!over) return;
-    const targetState = over.id as IssueState;
-    const issue = issues.find((i) => i.id === String(active.id));
-    if (issue && issue.state !== targetState) {
-      void updateIssueOptimistic(issue.id, { state: targetState });
-    }
+    const overId = event.over?.id;
+    if (!overId) return;
+    const issueId = String(event.active.id);
+    const nextState = String(overId) as IssueState;
+    const current = issues.find((i) => i.id === issueId);
+    if (!current || current.state === nextState) return;
+    void updateIssueOptimistic(issueId, { state: nextState });
   }
 
   return (
-    <div className="flex flex-1 min-w-0 overflow-x-auto bg-[#08090A] p-3">
-      <DndContext sensors={sensors} onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
-        <div className="flex h-full gap-3">
-          {STATE_ORDER.map((state) => (
-            <KanbanColumn
-              key={state}
-              state={state}
-              issues={byState.get(state) ?? []}
-              showAll={Boolean(expandedCols[state])}
-              onShowMore={() => setExpandedCols((prev) => ({ ...prev, [state]: true }))}
-              onOpen={(id) => void openDrawer(id)}
-            />
-          ))}
-        </div>
-        <DragOverlay>{activeIssue ? <KanbanCardBody issue={activeIssue} /> : null}</DragOverlay>
-      </DndContext>
-    </div>
+    <DndContext sensors={sensors} onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
+      <div className="flex flex-1 min-w-0 gap-4 overflow-x-auto bg-[var(--cd-canvas)] p-5">
+        {STATE_ORDER.map((state) => (
+          <KanbanColumn
+            key={state}
+            state={state}
+            issues={byState.get(state) ?? []}
+            showAll={Boolean(expandedCols[state])}
+            onShowMore={() => setExpandedCols((prev) => ({ ...prev, [state]: true }))}
+            onOpen={(id) => void openDrawer(id)}
+          />
+        ))}
+      </div>
+      <DragOverlay>{activeIssue ? <KanbanCardBody issue={activeIssue} /> : null}</DragOverlay>
+    </DndContext>
   );
 }

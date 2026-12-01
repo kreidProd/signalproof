@@ -20,6 +20,7 @@ import type {
 } from '../types/domain';
 
 export type ViewMode = 'list' | 'board';
+export type ThemeMode = 'light' | 'dark';
 export type ActiveModal =
   | null
   | 'palette'
@@ -30,6 +31,34 @@ export type ActiveModal =
   | 'new_milestone';
 
 const VIEW_MODE_STORAGE_KEY = 'commanddesk.viewMode';
+const THEME_STORAGE_KEY = 'commanddesk_theme';
+
+function applyThemeDom(theme: ThemeMode): void {
+  if (typeof document !== 'undefined') {
+    document.documentElement.dataset.theme = theme;
+  }
+}
+
+function readInitialTheme(): ThemeMode {
+  let theme: ThemeMode = 'light';
+  try {
+    const saved = localStorage.getItem(THEME_STORAGE_KEY);
+    if (saved === 'light' || saved === 'dark') theme = saved;
+  } catch {
+    // Ignore storage errors.
+  }
+  applyThemeDom(theme);
+  return theme;
+}
+
+function persistTheme(theme: ThemeMode): void {
+  applyThemeDom(theme);
+  try {
+    localStorage.setItem(THEME_STORAGE_KEY, theme);
+  } catch {
+    // Ignore storage errors.
+  }
+}
 
 function readInitialViewMode(): ViewMode {
   try {
@@ -69,6 +98,7 @@ export interface CommandStoreState {
 
   activeNav: NavFilter;
   viewMode: ViewMode;
+  theme: ThemeMode;
   groupBy: GroupByMode;
   filterQuery: string;
   selectedIssueId: string | null;
@@ -81,6 +111,7 @@ export interface CommandStoreState {
   setActiveNav: (nav: NavFilter) => void;
   setViewMode: (mode: ViewMode) => void;
   toggleViewMode: () => void;
+  toggleTheme: () => void;
   setGroupBy: (groupBy: GroupByMode) => void;
   setFilterQuery: (query: string) => void;
   setSelectedIssueId: (id: string | null) => void;
@@ -111,6 +142,7 @@ export const useCommandStore = create<CommandStoreState>((set, get) => ({
 
   activeNav: 'all',
   viewMode: readInitialViewMode(),
+  theme: readInitialTheme(),
   groupBy: 'status',
   filterQuery: '',
   selectedIssueId: null,
@@ -129,6 +161,11 @@ export const useCommandStore = create<CommandStoreState>((set, get) => ({
     const next: ViewMode = get().viewMode === 'list' ? 'board' : 'list';
     persistViewMode(next);
     set({ viewMode: next });
+  },
+  toggleTheme: () => {
+    const next: ThemeMode = get().theme === 'light' ? 'dark' : 'light';
+    persistTheme(next);
+    set({ theme: next });
   },
   setGroupBy: (groupBy) => set({ groupBy }),
   setFilterQuery: (filterQuery) => set({ filterQuery }),

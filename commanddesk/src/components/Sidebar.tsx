@@ -8,9 +8,11 @@ import {
   Eye,
   Inbox,
   Layers,
+  Moon,
   Plus,
   Search,
   SquarePen,
+  Sun,
 } from 'lucide-react';
 import type { NavFilter } from '../lib/filterIssues';
 import { useCommandStore } from '../store/useCommandStore';
@@ -50,14 +52,14 @@ function ProjectTreeItem({ project, milestones, activeNav, onSelectNav }: Projec
       <div
         className={`group flex h-8.5 items-center gap-1.5 rounded-lg px-2 text-[13px] transition-colors ${
           isProjectActive
-            ? 'bg-[#1B1D23] text-[#F7F8F8] shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]'
-            : 'text-[#8A8F98] hover:bg-[#181A20] hover:text-[#F7F8F8]'
+            ? 'bg-[var(--cd-selected)] font-medium text-[var(--cd-text)]'
+            : 'text-[var(--cd-muted)] hover:bg-[var(--cd-hover)] hover:text-[var(--cd-text)]'
         }`}
       >
         <button
           type="button"
           onClick={() => setExpanded((prev) => !prev)}
-          className="flex h-5 w-5 items-center justify-center rounded text-[#8A8F98] hover:text-[#F7F8F8]"
+          className="flex h-5 w-5 items-center justify-center rounded text-[var(--cd-muted)] hover:text-[var(--cd-text)]"
           aria-label={expanded ? `Collapse ${project.name}` : `Expand ${project.name}`}
         >
           {expanded ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
@@ -73,7 +75,7 @@ function ProjectTreeItem({ project, milestones, activeNav, onSelectNav }: Projec
       </div>
 
       {expanded && milestones.length > 0 && (
-        <div className="ml-4 space-y-0.5 border-l border-white/[0.06] pl-2.5">
+        <div className="ml-4 space-y-0.5 border-l border-[var(--cd-border)] pl-2.5">
           {milestones.map((ms) => {
             const msNav: NavFilter = `milestone:${ms.id}`;
             const active = activeNav === msNav;
@@ -84,14 +86,17 @@ function ProjectTreeItem({ project, milestones, activeNav, onSelectNav }: Projec
                 onClick={() => onSelectNav(msNav)}
                 className={`flex h-8 w-full items-center gap-2 rounded-lg px-2 text-left text-[12.5px] transition-colors ${
                   active
-                    ? 'bg-[#1B1D23] text-[#F7F8F8] shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]'
-                    : 'text-[#8A8F98] hover:bg-[#181A20] hover:text-[#F7F8F8]'
+                    ? 'bg-[var(--cd-selected)] font-medium text-[var(--cd-text)]'
+                    : 'text-[var(--cd-muted)] hover:bg-[var(--cd-hover)] hover:text-[var(--cd-text)]'
                 }`}
               >
                 <ProgressRing pct={ms.completion_pct} size={14} />
                 <span className="flex-1 truncate">{ms.name}</span>
                 {ms.status === 'active' && (
-                  <span className="rounded bg-[#1E223D] px-1.5 py-0.5 text-[10px] font-medium tracking-wide text-[#B8C0FF]">
+                  <span
+                    className="rounded px-1.5 py-0.5 text-[10px] font-semibold tracking-wide"
+                    style={{ backgroundColor: 'var(--cd-emerald-bg)', color: 'var(--cd-emerald-fg)' }}
+                  >
                     ACTIVE
                   </span>
                 )}
@@ -110,23 +115,25 @@ export function Sidebar() {
   const milestones = useCommandStore((s) => s.milestones);
   const issues = useCommandStore((s) => s.issues);
   const activeNav = useCommandStore((s) => s.activeNav);
+  const theme = useCommandStore((s) => s.theme);
   const setActiveNav = useCommandStore((s) => s.setActiveNav);
   const setActiveModal = useCommandStore((s) => s.setActiveModal);
+  const toggleTheme = useCommandStore((s) => s.toggleTheme);
 
   const needsInputCount = issues.reduce((acc, iss) => (iss.needs_user_input ? acc + 1 : acc), 0);
 
   return (
-    <aside className="flex h-full w-[252px] shrink-0 flex-col border-r border-white/[0.07] bg-[#101113] select-none">
+    <aside className="flex h-full w-[252px] shrink-0 flex-col border-r border-[var(--cd-border)] bg-[var(--cd-sidebar)] select-none">
       <div className="flex h-14 items-center gap-2.5 px-3.5">
-        <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#4E59C4] text-[12px] font-semibold text-[#F7F8F8] shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]">
+        <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[var(--cd-cta-bg)] text-[12px] font-semibold text-[var(--cd-cta-fg)]">
           {workspace?.issue_prefix?.slice(0, 1) || 'C'}
         </div>
-        <span className="truncate text-[14px] font-semibold tracking-[-0.01em] text-[#F7F8F8]">
+        <span className="truncate text-[14px] font-semibold tracking-[-0.01em] text-[var(--cd-text)]">
           {workspace?.name || 'CommandDesk'}
         </span>
       </div>
 
-      <div className="flex items-center gap-2 px-3 pb-3 border-b border-white/[0.06]">
+      <div className="flex items-center gap-2 border-b border-[var(--cd-border)] px-3 pb-3">
         <button
           type="button"
           onClick={() => setActiveModal('quick_create')}
@@ -134,23 +141,25 @@ export function Sidebar() {
           title="New Issue (C)"
         >
           <span className="flex items-center gap-2">
-            <SquarePen className="h-3.5 w-3.5 text-[#9EA3AE]" />
+            <SquarePen className="h-3.5 w-3.5 text-[var(--cd-muted)]" />
             <span>New issue</span>
           </span>
-          <kbd className="rounded bg-[#101113] px-1.5 py-0.5 text-[11px] text-[#8A8F98]">C</kbd>
+          <kbd className="rounded border border-[var(--cd-border)] bg-[var(--cd-subtle)] px-1.5 py-0.5 text-[11px] text-[var(--cd-muted)]">
+            C
+          </kbd>
         </button>
         <button
           type="button"
           onClick={() => setActiveModal('palette')}
-          className="cd-btn-secondary flex !px-0 w-9 items-center justify-center"
+          className="cd-btn-secondary flex w-9 items-center justify-center !px-0"
           title="Command Palette (Cmd+K)"
           aria-label="Open command palette"
         >
-          <Search className="h-4 w-4 text-[#9EA3AE]" />
+          <Search className="h-4 w-4 text-[var(--cd-muted)]" />
         </button>
       </div>
 
-      <nav className="flex-1 overflow-y-auto px-2.5 py-3 space-y-5">
+      <nav className="flex-1 space-y-5 overflow-y-auto px-2.5 py-3">
         <div className="space-y-1">
           {SMART_VIEWS.map((item) => {
             const Icon = item.icon;
@@ -163,8 +172,8 @@ export function Sidebar() {
                 onClick={() => setActiveNav(item.id)}
                 className={`flex h-9 w-full items-center gap-2.5 rounded-lg px-3 text-[13.5px] transition-colors ${
                   active
-                    ? 'bg-[#1B1D23] text-[#F7F8F8] font-medium shadow-[inset_0_1px_0_rgba(255,255,255,0.07)]'
-                    : 'text-[#8A8F98] hover:bg-[#181A20] hover:text-[#F7F8F8]'
+                    ? 'bg-[var(--cd-selected)] font-medium text-[var(--cd-text)]'
+                    : 'text-[var(--cd-muted)] hover:bg-[var(--cd-hover)] hover:text-[var(--cd-text)]'
                 }`}
               >
                 <Icon className="h-4 w-4 shrink-0" />
@@ -172,9 +181,12 @@ export function Sidebar() {
                 {item.id === 'needs_input' && (
                   <span
                     data-testid="badge-needs-input"
-                    className={`rounded-full px-2 py-0.5 text-[11.5px] font-medium ${
-                      needsInputCount > 0 ? 'bg-[#1E223D] text-[#F7F8F8]' : 'bg-[#1D1F24] text-[#9EA3AE]'
-                    }`}
+                    className="rounded-full px-2 py-0.5 text-[11.5px] font-semibold"
+                    style={
+                      needsInputCount > 0
+                        ? { backgroundColor: 'var(--cd-amber-bg)', color: 'var(--cd-amber-fg)' }
+                        : { backgroundColor: 'var(--cd-subtle)', color: 'var(--cd-muted)' }
+                    }
                   >
                     {needsInputCount}
                   </span>
@@ -186,12 +198,12 @@ export function Sidebar() {
 
         <div className="space-y-2">
           <div className="flex items-center justify-between px-2">
-            <span className="text-[11px] font-semibold tracking-wider text-[#8A8F98] uppercase">Projects</span>
+            <span className="text-[11px] font-semibold tracking-wider text-[var(--cd-muted)] uppercase">Projects</span>
             <button
               type="button"
               data-testid="btn-new-milestone"
               onClick={() => setActiveModal('new_milestone')}
-              className="flex h-7 items-center gap-1 rounded-md border border-white/[0.08] bg-[#16171A] px-2.5 text-[12px] font-medium text-[#D0D4DC] hover:bg-[#1E2026] hover:text-[#F7F8F8]"
+              className="flex h-7 items-center gap-1 rounded-md border border-[var(--cd-border)] bg-[var(--cd-surface)] px-2.5 text-[12px] font-medium text-[var(--cd-text)] hover:bg-[var(--cd-hover)]"
             >
               <Plus className="h-3.5 w-3.5" />
               <span>Sprint</span>
@@ -210,6 +222,27 @@ export function Sidebar() {
           </div>
         </div>
       </nav>
+
+      <div className="border-t border-[var(--cd-border)] p-3">
+        <button
+          type="button"
+          data-testid="btn-theme-toggle"
+          onClick={toggleTheme}
+          className="cd-btn-secondary flex w-full items-center justify-between"
+        >
+          <span className="flex items-center gap-2">
+            {theme === 'light' ? (
+              <Sun className="h-4 w-4 text-[var(--cd-muted)]" />
+            ) : (
+              <Moon className="h-4 w-4 text-[var(--cd-muted)]" />
+            )}
+            <span>{theme === 'light' ? 'Attio Light' : 'Linear Dark'}</span>
+          </span>
+          <span className="rounded bg-[var(--cd-subtle)] px-2 py-0.5 text-[11px] text-[var(--cd-muted)]">
+            {theme === 'light' ? 'Dark' : 'Light'}
+          </span>
+        </button>
+      </div>
     </aside>
   );
 }

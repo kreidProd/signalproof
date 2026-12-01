@@ -20,10 +20,10 @@ export function TopBar({ filteredCount }: TopBarProps) {
   const isSpecialScreen = activeNav === 'timeline' || activeNav === 'command_center';
 
   return (
-    <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-white/[0.07] bg-[#0A0B0D] px-5">
+    <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-[var(--cd-border)] bg-[var(--cd-surface)] px-5">
       <div className="flex min-w-0 flex-1 items-center gap-3">
         <div className="relative flex w-full max-w-[340px] items-center">
-          <Search className="pointer-events-none absolute left-3 h-4 w-4 text-[#8A8F98]" />
+          <Search className="pointer-events-none absolute left-3 h-4 w-4 text-[var(--cd-muted)]" />
           <input
             id="instant-filter-input"
             data-testid="instant-filter-input"
@@ -31,14 +31,14 @@ export function TopBar({ filteredCount }: TopBarProps) {
             value={filterQuery}
             onChange={(e) => setFilterQuery(e.target.value)}
             placeholder="Filter issues..."
-            className="h-9 w-full rounded-lg border border-white/[0.09] bg-[#141519] pl-9 pr-9 text-[13px] text-[#F7F8F8] placeholder-[#8A8F98] outline-none transition-colors focus:border-[#5E6AD2]"
+            className="h-9 w-full rounded-lg border border-[var(--cd-border)] bg-[var(--cd-subtle)] pl-9 pr-9 text-[13px] text-[var(--cd-text)] placeholder-[var(--cd-muted)] outline-none transition-colors focus:border-[var(--cd-border-strong)] focus:bg-[var(--cd-surface)]"
           />
-          <kbd className="pointer-events-none absolute right-2.5 rounded bg-[#101113] px-1.5 py-0.5 text-[11px] text-[#8A8F98]">
+          <kbd className="pointer-events-none absolute right-2.5 rounded border border-[var(--cd-border)] bg-[var(--cd-surface)] px-1.5 py-0.5 text-[11px] text-[var(--cd-muted)]">
             /
           </kbd>
         </div>
         {!isSpecialScreen && (
-          <span className="shrink-0 rounded-md bg-[#141519] px-2.5 py-1 text-[12px] font-medium text-[#8A8F98]">
+          <span className="shrink-0 rounded-md bg-[var(--cd-subtle)] px-2.5 py-1 text-[12px] font-medium text-[var(--cd-muted)]">
             {filteredCount} issues
           </span>
         )}
@@ -49,7 +49,7 @@ export function TopBar({ filteredCount }: TopBarProps) {
           data-testid="group-by-select"
           value={groupBy}
           onChange={(e) => setGroupBy(e.target.value as GroupByMode)}
-          className="h-9 rounded-lg border border-white/[0.09] bg-[#16171A] px-3 text-[13px] font-medium text-[#F7F8F8] outline-none focus:border-[#5E6AD2]"
+          className="h-9 rounded-lg border border-[var(--cd-border)] bg-[var(--cd-surface)] px-3 text-[13px] font-medium text-[var(--cd-text)] outline-none focus:border-[var(--cd-border-strong)]"
         >
           <option value="status">Group: Status</option>
           <option value="milestone">Group: Milestone</option>
@@ -62,19 +62,19 @@ export function TopBar({ filteredCount }: TopBarProps) {
           onClick={() => void runAutoTriage()}
           className="cd-btn-secondary flex items-center gap-2"
         >
-          <Sparkles className="h-4 w-4 text-[#7D87E8]" />
+          <Sparkles className="h-4 w-4 text-[var(--cd-muted)]" />
           <span>Auto-Triage</span>
         </button>
 
-        <div className="flex h-9 items-center rounded-lg border border-white/[0.08] bg-[#121317] p-0.5">
+        <div className="flex h-9 items-center rounded-lg border border-[var(--cd-border)] bg-[var(--cd-subtle)] p-0.5">
           <button
             type="button"
             data-testid="btn-view-list"
             onClick={() => setViewMode('list')}
             className={`flex h-8 items-center gap-1.5 rounded-md px-3 text-[13px] font-medium transition-colors ${
               viewMode === 'list'
-                ? 'bg-[#1E2027] text-[#F7F8F8] shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]'
-                : 'text-[#8A8F98] hover:text-[#F7F8F8]'
+                ? 'bg-[var(--cd-surface)] text-[var(--cd-text)] shadow-sm'
+                : 'text-[var(--cd-muted)] hover:text-[var(--cd-text)]'
             }`}
           >
             <List className="h-3.5 w-3.5" />
@@ -86,8 +86,8 @@ export function TopBar({ filteredCount }: TopBarProps) {
             onClick={() => setViewMode('board')}
             className={`flex h-8 items-center gap-1.5 rounded-md px-3 text-[13px] font-medium transition-colors ${
               viewMode === 'board'
-                ? 'bg-[#1E2027] text-[#F7F8F8] shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]'
-                : 'text-[#8A8F98] hover:text-[#F7F8F8]'
+                ? 'bg-[var(--cd-surface)] text-[var(--cd-text)] shadow-sm'
+                : 'text-[var(--cd-muted)] hover:text-[var(--cd-text)]'
             }`}
           >
             <LayoutGrid className="h-3.5 w-3.5" />

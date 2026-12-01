@@ -36,20 +36,23 @@ function IssueRow({ issue, selected, labelsById, milestoneName, onSelect }: Issu
           onSelect(issue.id);
         }
       }}
-      className={`flex h-11 cursor-pointer items-center gap-3 border-b border-white/[0.05] px-5 text-[13px] transition-colors ${
+      className={`flex h-11 cursor-pointer items-center gap-3 border-b border-[var(--cd-border)] px-5 text-[13px] transition-colors ${
         selected
-          ? 'bg-[#181B22] text-[#F7F8F8] shadow-[inset_2px_0_0_#5E6AD2]'
-          : 'hover:bg-[#13151A] text-[#F7F8F8]'
+          ? 'bg-[var(--cd-selected)] text-[var(--cd-text)] shadow-[inset_2px_0_0_var(--cd-cta-bg)]'
+          : 'bg-[var(--cd-surface)] text-[var(--cd-text)] hover:bg-[var(--cd-hover)]'
       }`}
     >
       <PriorityIcon priority={issue.priority} />
-      <span className="w-[76px] shrink-0 font-mono text-[12px] text-[#8A8F98]">{issue.identifier}</span>
+      <span className="w-[76px] shrink-0 font-mono text-[12px] text-[var(--cd-muted)]">{issue.identifier}</span>
       <IssueStatusIcon state={issue.state} />
-      <span className="min-w-0 flex-1 truncate font-medium text-[#F7F8F8]">{issue.title}</span>
+      <span className="min-w-0 flex-1 truncate font-medium text-[var(--cd-text)]">{issue.title}</span>
 
       <div className="flex shrink-0 items-center gap-2">
         {issue.needs_user_input && (
-          <span className="rounded-md bg-[#1E223D] px-2 py-0.5 text-[11.5px] font-medium text-[#B8C0FF]">
+          <span
+            className="rounded-md px-2 py-0.5 text-[11.5px] font-medium"
+            style={{ backgroundColor: 'var(--cd-amber-bg)', color: 'var(--cd-amber-fg)' }}
+          >
             Input
           </span>
         )}
@@ -57,11 +60,11 @@ function IssueRow({ issue, selected, labelsById, milestoneName, onSelect }: Issu
         {visibleLabels.map((lblKey) => {
           const lbl = labelsById.get(lblKey);
           const name = lbl?.name ?? lblKey;
-          const color = lbl?.color ?? '#8A8F98';
+          const color = lbl?.color ?? '#6B7280';
           return (
             <span
               key={lblKey}
-              className="flex items-center gap-1.5 rounded-full border border-white/[0.08] bg-[#141519] px-2.5 py-0.5 text-[11.5px] text-[#9EA3AE]"
+              className="flex items-center gap-1.5 rounded-full border border-[var(--cd-border)] bg-[var(--cd-subtle)] px-2.5 py-0.5 text-[11.5px] font-medium text-[var(--cd-text)]"
             >
               <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: color }} />
               <span>{name}</span>
@@ -70,19 +73,19 @@ function IssueRow({ issue, selected, labelsById, milestoneName, onSelect }: Issu
         })}
 
         {extraCount > 0 && (
-          <span className="rounded-full border border-white/[0.08] bg-[#141519] px-2 py-0.5 text-[11.5px] text-[#9EA3AE]">
+          <span className="rounded-full border border-[var(--cd-border)] bg-[var(--cd-subtle)] px-2 py-0.5 text-[11.5px] text-[var(--cd-muted)]">
             +{extraCount}
           </span>
         )}
 
         {milestoneName && (
-          <span className="hidden sm:inline-flex max-w-[120px] truncate rounded-md border border-white/[0.07] bg-[#141519] px-2 py-0.5 text-[11.5px] text-[#9EA3AE]">
+          <span className="hidden sm:inline-flex max-w-[128px] truncate rounded-md border border-[var(--cd-border)] bg-[var(--cd-subtle)] px-2 py-0.5 text-[11.5px] text-[var(--cd-muted)]">
             {milestoneName}
           </span>
         )}
 
         {shortDate && (
-          <span className="hidden md:inline-block w-[48px] text-right text-[12px] text-[#8A8F98]">
+          <span className="hidden md:inline-block w-[48px] text-right text-[12px] text-[var(--cd-muted)]">
             {shortDate}
           </span>
         )}
@@ -122,14 +125,14 @@ export function GroupedListView({ groups }: GroupedListViewProps) {
 
   if (groups.length === 0) {
     return (
-      <div className="flex flex-1 items-center justify-center text-[13px] text-[#8A8F98]">
+      <div className="flex flex-1 items-center justify-center bg-[var(--cd-canvas)] text-[13px] text-[var(--cd-muted)]">
         No matching issues.
       </div>
     );
   }
 
   return (
-    <div className="flex-1 overflow-y-auto bg-[#08090A]">
+    <div className="flex-1 overflow-y-auto bg-[var(--cd-canvas)]">
       {groups.map((group) => {
         const isCollapsed = Boolean(collapsed[group.key]);
         const showAll = Boolean(expandedLimits[group.key]);
@@ -141,16 +144,16 @@ export function GroupedListView({ groups }: GroupedListViewProps) {
             <button
               type="button"
               onClick={() => setCollapsed((prev) => ({ ...prev, [group.key]: !prev[group.key] }))}
-              className="sticky top-0 z-10 flex h-10 w-full items-center gap-2.5 border-b border-white/[0.06] bg-[#0F1013] px-5 text-left text-[13px] font-medium text-[#F7F8F8]"
+              className="sticky top-0 z-10 flex h-10 w-full items-center gap-2.5 border-b border-[var(--cd-border)] bg-[var(--cd-sidebar)] px-5 text-left text-[13px] font-medium text-[var(--cd-text)]"
             >
               {isCollapsed ? (
-                <ChevronRight className="h-4 w-4 text-[#8A8F98]" />
+                <ChevronRight className="h-4 w-4 text-[var(--cd-muted)]" />
               ) : (
-                <ChevronDown className="h-4 w-4 text-[#8A8F98]" />
+                <ChevronDown className="h-4 w-4 text-[var(--cd-muted)]" />
               )}
               {groupBy === 'status' && <IssueStatusIcon state={group.key as IssueState} />}
               <span>{group.label}</span>
-              <span className="rounded-md bg-[#181A20] px-2 py-0.5 text-[11.5px] font-medium text-[#8A8F98]">
+              <span className="rounded-md bg-[var(--cd-subtle)] px-2 py-0.5 text-[11.5px] font-medium text-[var(--cd-muted)]">
                 {group.issues.length}
               </span>
             </button>
@@ -171,7 +174,7 @@ export function GroupedListView({ groups }: GroupedListViewProps) {
                   <button
                     type="button"
                     onClick={() => setExpandedLimits((prev) => ({ ...prev, [group.key]: true }))}
-                    className="flex h-10 w-full items-center justify-center border-b border-white/[0.06] bg-[#0D0E11] text-[13px] font-medium text-[#8A8F98] hover:text-[#F7F8F8]"
+                    className="flex h-10 w-full items-center justify-center border-b border-[var(--cd-border)] bg-[var(--cd-sidebar)] text-[13px] font-medium text-[var(--cd-muted)] hover:text-[var(--cd-text)]"
                   >
                     Show all {group.issues.length} issues ({hiddenCount} more)
                   </button>

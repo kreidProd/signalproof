@@ -1,14 +1,67 @@
 @import "tailwindcss";
 
 :root {
-  --bg-canvas: #08090a;
-  --bg-sidebar: #101113;
-  --bg-elevated: #16171a;
-  --bg-hover: #1d1f24;
-  --border-hairline: rgba(255, 255, 255, 0.06);
-  --text-primary: #f7f8f8;
-  --text-muted: #8a8f98;
-  --accent: #5e6ad2;
+  --cd-canvas: #f7f7f8;
+  --cd-surface: #ffffff;
+  --cd-sidebar: #fbfbfb;
+  --cd-subtle: #f1f2f4;
+  --cd-hover: #eceef1;
+  --cd-selected: #eef0f4;
+  --cd-border: #e5e7eb;
+  --cd-border-strong: #d1d5db;
+  --cd-text: #111214;
+  --cd-muted: #525866;
+  --cd-cta-bg: #111214;
+  --cd-cta-hover: #26282e;
+  --cd-cta-fg: #ffffff;
+  --cd-shadow-card: 0 1px 2px rgba(17, 18, 20, 0.05), 0 4px 12px rgba(17, 18, 20, 0.03);
+  --cd-emerald-bg: #dcfce7;
+  --cd-emerald-fg: #166534;
+  --cd-indigo-bg: #e0e7ff;
+  --cd-indigo-fg: #3730a3;
+  --cd-cyan-bg: #cffafe;
+  --cd-cyan-fg: #155e75;
+  --cd-violet-bg: #f3e8ff;
+  --cd-violet-fg: #6b21a8;
+  --cd-amber-bg: #fef3c7;
+  --cd-amber-fg: #92400e;
+  --cd-rose-bg: #ffe4e6;
+  --cd-rose-fg: #9f1239;
+  --cd-teal-bg: #ccfbf1;
+  --cd-teal-fg: #115e59;
+  --cd-backdrop: rgba(17, 18, 20, 0.35);
+}
+
+[data-theme='dark'] {
+  --cd-canvas: #08090a;
+  --cd-surface: #13151b;
+  --cd-sidebar: #101113;
+  --cd-subtle: #181a20;
+  --cd-hover: #1d1f26;
+  --cd-selected: #1e212b;
+  --cd-border: rgba(255, 255, 255, 0.08);
+  --cd-border-strong: rgba(255, 255, 255, 0.16);
+  --cd-text: #f7f8f8;
+  --cd-muted: #8a8f98;
+  --cd-cta-bg: #f7f8f8;
+  --cd-cta-hover: #e5e7eb;
+  --cd-cta-fg: #08090a;
+  --cd-shadow-card: 0 1px 3px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  --cd-emerald-bg: #0f2e22;
+  --cd-emerald-fg: #6ee7b7;
+  --cd-indigo-bg: #1e223d;
+  --cd-indigo-fg: #c7d2fe;
+  --cd-cyan-bg: #0e2933;
+  --cd-cyan-fg: #67e8f9;
+  --cd-violet-bg: #261a3a;
+  --cd-violet-fg: #d8b4fe;
+  --cd-amber-bg: #30230e;
+  --cd-amber-fg: #fcd34d;
+  --cd-rose-bg: #33161b;
+  --cd-rose-fg: #fda4af;
+  --cd-teal-bg: #0d2b2a;
+  --cd-teal-fg: #5eead4;
+  --cd-backdrop: rgba(0, 0, 0, 0.65);
 }
 
 html,
@@ -18,8 +71,8 @@ body,
   height: 100%;
   margin: 0;
   overflow: hidden;
-  background-color: #08090a;
-  color: #f7f8f8;
+  background-color: var(--cd-canvas);
+  color: var(--cd-text);
   font-family: 'Inter', 'Geist', -apple-system, BlinkMacSystemFont, sans-serif;
   font-size: 13px;
   line-height: 1.4;
@@ -31,18 +84,17 @@ body,
   padding-left: 14px;
   padding-right: 14px;
   border-radius: 8px;
-  border: 1px solid rgba(255, 255, 255, 0.09);
-  background-color: #16171a;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
-  color: #f7f8f8;
+  border: 1px solid var(--cd-border);
+  background-color: var(--cd-surface);
+  color: var(--cd-text);
   font-size: 13px;
   font-weight: 500;
   transition: background-color 120ms ease, border-color 120ms ease;
 }
 
 .cd-btn-secondary:hover {
-  background-color: #1e2026;
-  border-color: rgba(255, 255, 255, 0.16);
+  background-color: var(--cd-hover);
+  border-color: var(--cd-border-strong);
 }
 
 .cd-btn-primary {
@@ -50,22 +102,21 @@ body,
   padding-left: 14px;
   padding-right: 14px;
   border-radius: 8px;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  background-color: #4e59c4;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 1px 2px rgba(0, 0, 0, 0.4);
-  color: #f7f8f8;
+  border: 1px solid transparent;
+  background-color: var(--cd-cta-bg);
+  color: var(--cd-cta-fg);
   font-size: 13px;
   font-weight: 500;
-  transition: background-color 120ms ease, border-color 120ms ease;
+  transition: background-color 120ms ease, opacity 120ms ease;
 }
 
 .cd-btn-primary:hover {
-  background-color: #5e6ad2;
+  background-color: var(--cd-cta-hover);
 }
 
 .cd-card {
-  border-radius: 12px;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  background-color: #141519;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  border-radius: 14px;
+  border: 1px solid var(--cd-border);
+  background-color: var(--cd-surface);
+  box-shadow: var(--cd-shadow-card);
 }

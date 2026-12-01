@@ -335,25 +335,25 @@ export function IssueDrawer() {
   return (
     <aside
       data-testid="issue-drawer"
-      className="flex h-full w-[520px] max-w-[92vw] shrink-0 flex-col border-l border-white/[0.06] bg-[#16171A]"
+      className="flex h-full w-[520px] max-w-[92vw] shrink-0 flex-col border-l border-[var(--cd-border)] bg-[var(--cd-surface)]"
     >
-      <div className="flex h-11 shrink-0 items-center justify-between border-b border-white/[0.06] px-4">
+      <div className="flex h-14 shrink-0 items-center justify-between border-b border-[var(--cd-border)] px-5">
         <div className="flex items-center gap-2">
           <IssueStatusIcon state={issue.state} />
-          <span className="font-mono text-[12px] text-[#8A8F98]">{issue.identifier}</span>
+          <span className="font-mono text-[12.5px] font-medium text-[var(--cd-muted)]">{issue.identifier}</span>
         </div>
         <button
           type="button"
           data-testid="drawer-close-btn"
           onClick={closeDrawer}
-          className="rounded p-1 text-[#8A8F98] hover:bg-[#1D1F24] hover:text-[#F7F8F8]"
+          className="rounded-lg p-1.5 text-[var(--cd-muted)] hover:bg-[var(--cd-hover)] hover:text-[var(--cd-text)]"
           aria-label="Close drawer"
         >
           <X className="h-4 w-4" />
         </button>
       </div>
 
-      <div className="flex-1 space-y-4 overflow-y-auto p-4">
+      <div className="flex-1 space-y-5 overflow-y-auto p-5">
         <input
           data-testid="drawer-title-input"
           type="text"
@@ -364,7 +364,7 @@ export function IssueDrawer() {
               void updateIssueOptimistic(issue.id, { title: titleDraft.trim() });
             }
           }}
-          className="w-full rounded bg-transparent text-[16px] font-semibold text-[#F7F8F8] outline-none focus:bg-[#101113] focus:px-2 focus:py-1"
+          className="w-full rounded-lg bg-transparent text-[17px] font-semibold text-[var(--cd-text)] outline-none focus:bg-[var(--cd-subtle)] focus:px-2.5 focus:py-1.5"
         />
 
         <DrawerProperties

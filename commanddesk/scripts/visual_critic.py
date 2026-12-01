@@ -55,7 +55,7 @@ DOM_AUDIT_JS = """() => {
       if (bg && bg.a > 0.1) return bg;
       cur = cur.parentElement;
     }
-    return { r: 8, g: 9, b: 10, a: 1 };
+    return parseRgb(getComputedStyle(document.body).backgroundColor) || { r: 247, g: 247, b: 248, a: 1 };
   }
 
   let clipping = 0;
@@ -86,10 +86,11 @@ DOM_AUDIT_JS = """() => {
   const bodyBg = getComputedStyle(document.body).backgroundColor;
   const htmlText = document.documentElement.innerHTML;
   const darkTokensPresent = (
+    bodyBg === 'rgb(247, 247, 248)' ||
+    bodyBg === 'rgb(255, 255, 255)' ||
     bodyBg === 'rgb(8, 9, 10)' ||
     htmlText.includes('#08090A') ||
-    htmlText.includes('#101113') ||
-    htmlText.includes('#16171A')
+    htmlText.includes('#F7F7F8')
   );
   const rowEl = document.querySelector('[data-testid^="issue-row"], .issue-row');
   const rowFontPx = rowEl ? parseFloat(getComputedStyle(rowEl).fontSize) : 13;

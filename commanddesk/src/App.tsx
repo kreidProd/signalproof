@@ -105,20 +105,16 @@ export function App() {
   function renderMainContent() {
     if (loading && issues.length === 0) {
       return (
-        <div className="flex flex-1 items-center justify-center text-[13px] text-[#8A8F98]">
+        <div className="flex flex-1 items-center justify-center text-[13px] text-[var(--cd-muted)]">
           Loading workspace...
         </div>
       );
     }
     if (errorMessage && issues.length === 0) {
       return (
-        <div className="flex flex-1 flex-col items-center justify-center gap-2 text-[13px] text-[#8A8F98]">
+        <div className="flex flex-1 flex-col items-center justify-center gap-3 text-[13px] text-[var(--cd-muted)]">
           <span>{errorMessage}</span>
-          <button
-            type="button"
-            onClick={() => void loadBootstrap()}
-            className="rounded bg-[#5E6AD2] px-3 py-1.5 text-[12px] text-[#F7F8F8]"
-          >
+          <button type="button" onClick={() => void loadBootstrap()} className="cd-btn-primary">
             Retry
           </button>
         </div>
@@ -131,7 +127,7 @@ export function App() {
   }
 
   return (
-    <div className="flex h-full w-full overflow-hidden bg-[#08090A] text-[#F7F8F8]">
+    <div className="flex h-full w-full overflow-hidden bg-[var(--cd-canvas)] text-[var(--cd-text)]">
       <Sidebar />
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
         <TopBar filteredCount={filteredIssues.length} />
@@ -145,7 +141,7 @@ export function App() {
       <NewMilestoneModal />
 
       {toastMessage && (
-        <div className="fixed bottom-4 right-4 z-50 rounded-md border border-white/[0.08] bg-[#16171A] px-3 py-2 text-[12px] text-[#F7F8F8] shadow-xl">
+        <div className="cd-card fixed bottom-4 right-4 z-50 px-3.5 py-2.5 text-[12.5px] font-medium text-[var(--cd-text)] shadow-xl">
           {toastMessage}
         </div>
       )}
