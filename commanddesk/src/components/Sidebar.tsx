@@ -85,7 +85,7 @@ function ProjectTreeItem({ project, milestones, activeNav, onSelectNav }: Projec
                 <ProgressRing pct={ms.completion_pct} size={14} />
                 <span className="flex-1 truncate">{ms.name}</span>
                 {ms.status === 'active' && (
-                  <span className="rounded bg-[#5E6AD2]/20 px-1 py-0.5 text-[10px] font-medium tracking-wide text-[#A3ACEF]">
+                  <span className="rounded bg-[#1E223D] px-1 py-0.5 text-[10px] font-medium tracking-wide text-[#B8C0FF]">
                     ACTIVE
                   </span>
                 )}
@@ -113,7 +113,7 @@ export function Sidebar() {
     <aside className="flex h-full w-[232px] shrink-0 flex-col border-r border-white/[0.06] bg-[#101113] select-none">
       <div className="flex h-11 items-center justify-between border-b border-white/[0.06] px-3">
         <div className="flex items-center gap-2 truncate">
-          <div className="flex h-5 w-5 shrink-0 items-center justify-center rounded bg-[#5E6AD2] text-[11px] font-semibold text-[#F7F8F8]">
+          <div className="flex h-5 w-5 shrink-0 items-center justify-center rounded bg-[#4E59C4] text-[11px] font-semibold text-[#F7F8F8]">
             {workspace?.issue_prefix?.slice(0, 1) || 'S'}
           </div>
           <span className="truncate text-[13px] font-semibold text-[#F7F8F8]">
@@ -151,7 +151,7 @@ export function Sidebar() {
                   <span
                     data-testid="badge-needs-input"
                     className={`rounded-full px-1.5 py-0.2 text-[11px] font-medium ${
-                      needsInputCount > 0 ? 'bg-[#5E6AD2]/25 text-[#F7F8F8]' : 'bg-white/[0.06] text-[#8A8F98]'
+                      needsInputCount > 0 ? 'bg-[#1E223D] text-[#F7F8F8]' : 'bg-[#1D1F24] text-[#9EA3AE]'
                     }`}
                   >
                     {needsInputCount}

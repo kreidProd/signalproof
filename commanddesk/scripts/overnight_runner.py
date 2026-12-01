@@ -42,8 +42,8 @@ def run_step(name: str, cmd: list[str], cwd: Path, env: dict[str, str]) -> tuple
 def run_static_gates(env: dict[str, str]) -> tuple[int, int, list[str]]:
     gate_script = str(Path.home() / ".gemini" / "harness" / "gate.mjs")
     checks = [
-        ("cargo_clippy", ["cargo", "clippy", "--all-targets", "--", "-D", "warnings"], TAURI_DIR),
-        ("cargo_test", ["cargo", "test"], TAURI_DIR),
+        ("cargo_clippy", ["cargo", "clippy", "--offline", "--all-targets", "--", "-D", "warnings"], TAURI_DIR),
+        ("cargo_test", ["cargo", "test", "--offline"], TAURI_DIR),
         ("npm_typecheck", ["npm", "run", "typecheck"], ROOT_DIR),
         ("npm_lint", ["npm", "run", "lint"], ROOT_DIR),
         ("npm_test", ["npm", "test", "--", "--run", "--passWithNoTests"], ROOT_DIR),

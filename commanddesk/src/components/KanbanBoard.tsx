@@ -32,7 +32,7 @@ function KanbanCardBody({ issue }: { issue: Issue }) {
       </div>
       <p className="line-clamp-2 text-[13px] font-medium leading-snug text-[#F7F8F8]">{issue.title}</p>
       {issue.needs_user_input && (
-        <span className="inline-block rounded bg-[#5E6AD2]/20 px-1.5 py-0.5 text-[11px] text-[#A3ACEF]">
+        <span className="inline-block rounded bg-[#1E223D] px-1.5 py-0.5 text-[11px] text-[#B8C0FF]">
           Needs Input
         </span>
       )}

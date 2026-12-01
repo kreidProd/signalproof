@@ -199,7 +199,7 @@ export function MilestonesTimeline() {
           <button
             type="button"
             onClick={() => setActiveModal('new_milestone')}
-            className="flex h-8 items-center gap-1.5 rounded-md bg-[#5E6AD2] px-3 text-[12px] font-medium text-[#F7F8F8] hover:bg-[#6C77DC]"
+            className="flex h-8 items-center gap-1.5 rounded-md bg-[#4E59C4] px-3 text-[12px] font-medium text-[#F7F8F8] hover:bg-[#5E6AD2]"
           >
             <Plus className="h-3.5 w-3.5" />
             <span>New Milestone</span>
@@ -224,7 +224,7 @@ export function MilestonesTimeline() {
                       {projectNames.get(ms.project_id) ?? 'Project'}
                     </span>
                     {ms.status === 'active' && (
-                      <span className="rounded bg-[#5E6AD2]/20 px-1.5 py-0.5 text-[10px] font-medium text-[#A3ACEF]">
+                      <span className="rounded bg-[#1E223D] px-1.5 py-0.5 text-[10px] font-medium text-[#B8C0FF]">
                         ACTIVE
                       </span>
                     )}

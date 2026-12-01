@@ -106,27 +106,34 @@ DOM_AUDIT_JS = """() => {
 
 def open_surface(page: Page, surface: str) -> None:
     page.keyboard.press("Escape")
-    page.wait_for_timeout(100)
+    page.wait_for_timeout(120)
     if surface == "list_view":
-        page.keyboard.press("l")
+        page.locator('[data-testid="nav-all"]').click()
+        page.locator('[data-testid="btn-view-list"]').click()
+        page.locator('[data-testid^="issue-row-"]').first.wait_for(state="visible", timeout=5000)
     elif surface == "kanban_board":
-        page.keyboard.press("b")
+        page.locator('[data-testid="nav-all"]').click()
+        page.locator('[data-testid="btn-view-board"]').click()
+        page.locator('[data-testid="kanban-column-todo"]').wait_for(state="visible", timeout=5000)
     elif surface == "milestones_timeline":
-        page.keyboard.press("m")
+        page.locator('[data-testid="nav-timeline"]').click()
+        page.locator('[data-testid="milestones-timeline"]').wait_for(state="visible", timeout=5000)
     elif surface == "issue_drawer":
-        page.keyboard.press("l")
-        page.wait_for_timeout(120)
+        page.locator('[data-testid="nav-all"]').click()
+        page.locator('[data-testid="btn-view-list"]').click()
+        page.locator('[data-testid^="issue-row-"]').first.wait_for(state="visible", timeout=5000)
+        page.evaluate("() => document.activeElement?.blur()")
         page.keyboard.press("j")
         page.keyboard.press("Enter")
+        page.locator('[data-testid="issue-drawer"]').wait_for(state="visible", timeout=5000)
     elif surface == "cmdk_modal":
+        page.locator('[data-testid="nav-all"]').click()
         page.keyboard.press("Meta+k")
+        page.locator('[data-testid="command-palette"]').wait_for(state="visible", timeout=5000)
     elif surface == "agent_command_center":
-        nav = page.locator('[data-testid="nav-agents"], a[href*="agent"], button:has-text("Agents")').first
-        if nav.count() > 0:
-            nav.click()
-        else:
-            page.keyboard.press("a")
-    page.wait_for_timeout(250)
+        page.locator('[data-testid="nav-command-center"]').click()
+        page.locator('[data-testid="agent-command-center"]').wait_for(state="visible", timeout=5000)
+    page.wait_for_timeout(200)
 
 
 def score_dom_audit(audit: dict[str, Any]) -> float:
@@ -190,7 +197,8 @@ def run_critic(base_url: str, out_dir: Path) -> dict[str, Any]:
         for width, height in VIEWPORTS:
             context = browser.new_context(viewport={"width": width, "height": height})
             page = context.new_page()
-            page.goto(base_url, wait_until="networkidle")
+            page.goto(base_url, wait_until="domcontentloaded")
+            page.wait_for_selector('[data-testid="nav-all"]', timeout=15000)
             for surface in SURFACES:
                 open_surface(page, surface)
                 shot_path = out_dir / f"{surface}_{width}x{height}.png"
