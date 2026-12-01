@@ -33,6 +33,7 @@ gcloud run deploy "${SERVICE}" \
   --region "${REGION}" \
   --platform managed \
   --allow-unauthenticated \
+  --quiet \
   --port 4141 \
   --memory 1Gi \
   --min-instances 0 \
