@@ -1,0 +1,21 @@
+{
+  "name": "CommandDesk — SignalProof & Reboot Ops",
+  "short_name": "CommandDesk",
+  "description": "Autonomous Agent Command Center, Google Ads & SEO/GEO SOP Checkpoints, COO/CRO Desk.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F7F7F8",
+  "theme_color": "#111214",
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

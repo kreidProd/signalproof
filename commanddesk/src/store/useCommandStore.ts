@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import {
   api,
   notifyNeedsInput,
+  UnauthorizedError,
   type CreateIssueInput,
   type CreateMilestoneInput,
   type UpdateIssueInput,
@@ -134,6 +135,11 @@ export interface CommandStoreState {
   toastMessage: string | null;
   loading: boolean;
   errorMessage: string | null;
+  authRequired: boolean;
+  mobileNavOpen: boolean;
+
+  setAuthRequired: (required: boolean) => void;
+  setMobileNavOpen: (open: boolean) => void;
 
   activeWorkspaceSlug: WorkspaceSlug;
   rebootTab: RebootTab;
@@ -216,6 +222,11 @@ export const useCommandStore = create<CommandStoreState>((set, get) => ({
   toastMessage: null,
   loading: true,
   errorMessage: null,
+  authRequired: false,
+  mobileNavOpen: false,
+
+  setAuthRequired: (required) => set({ authRequired: required }),
+  setMobileNavOpen: (open) => set({ mobileNavOpen: open }),
 
   activeWorkspaceSlug: readInitialWorkspace(),
   rebootTab: 'overview',
@@ -416,6 +427,10 @@ export const useCommandStore = create<CommandStoreState>((set, get) => ({
         errorMessage: null,
       });
     } catch (err) {
+      if (err instanceof UnauthorizedError) {
+        set({ authRequired: true, loading: false });
+        return;
+      }
       const msg = err instanceof Error ? err.message : 'Failed to load workspace';
       set({ loading: false, errorMessage: msg });
     }

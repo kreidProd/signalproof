@@ -8,6 +8,7 @@ import {
   CheckSquare,
   ChevronDown,
   ChevronRight,
+  Cpu,
   Eye,
   Globe,
   Inbox,
@@ -49,6 +50,7 @@ const REBOOT_TABS: { id: RebootTab; label: string; icon: typeof Layers }[] = [
   { id: 'seo_sop', label: 'SEO / GEO SOP', icon: Globe },
   { id: 'coo', label: 'COO Desk', icon: Briefcase },
   { id: 'cro', label: 'CRO Desk', icon: BarChart3 },
+  { id: 'ml_optimizer', label: 'ML Optimizer', icon: Cpu },
   { id: 'approvals', label: 'Approvals & Runs', icon: CheckSquare },
 ];
 

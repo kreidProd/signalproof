@@ -3,8 +3,9 @@ use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::time::Duration;
 
-use axum::extract::{Path, Query, State};
+use axum::extract::{Path, Query, Request, State};
 use axum::http::{header, HeaderValue, Method, StatusCode};
+use axum::middleware::{self, Next};
 use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
@@ -25,6 +26,7 @@ use crate::models::{
     AddCommentInput, KillswitchInput, LogAgentRunInput, SaveIssueInput, SaveMilestoneInput,
     SaveProjectInput,
 };
+use crate::reboot_ml::{self, SaveMlWeightsInput, SimulateMlInput, StartMlRunInput};
 use crate::reboot_ops::{self, DecideApprovalInput};
 use crate::reboot_profile::{self, SendChatInput};
 use crate::reboot_sop::{self, CaptureCheckpointInput, DecideSopGateInput, RunReadonlyInput};
@@ -49,10 +51,51 @@ pub struct CommentBody {
 }
 
 pub fn resolve_port() -> u16 {
-    std::env::var("COMMANDDESK_PORT")
-        .ok()
-        .and_then(|v| v.trim().parse::<u16>().ok())
-        .unwrap_or(4141)
+    for var in ["PORT", "COMMANDDESK_PORT"] {
+        if let Ok(val) = std::env::var(var) {
+            if let Ok(p) = val.trim().parse::<u16>() {
+                return p;
+            }
+        }
+    }
+    4141
+}
+
+pub fn resolve_bind_ip() -> [u8; 4] {
+    if std::env::var("COMMANDDESK_BIND").ok().as_deref() == Some("0.0.0.0") {
+        [0, 0, 0, 0]
+    } else {
+        [127, 0, 0, 1]
+    }
+}
+
+async fn bearer_auth_middleware(req: Request, next: Next) -> Response {
+    let Ok(expected) = std::env::var("COMMANDDESK_API_TOKEN") else {
+        return next.run(req).await;
+    };
+    let expected = expected.trim();
+    if expected.is_empty() {
+        return next.run(req).await;
+    }
+    let path = req.uri().path();
+    let is_protected = (path.starts_with("/api/") && path != "/api/health") || path == "/mcp";
+    if !is_protected || req.method() == Method::OPTIONS {
+        return next.run(req).await;
+    }
+    let header_ok = req
+        .headers()
+        .get(header::AUTHORIZATION)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|s| s.strip_prefix("Bearer "))
+        .is_some_and(|tok| tok.trim() == expected);
+    let query_ok = req
+        .uri()
+        .query()
+        .is_some_and(|q| q.split('&').any(|pair| pair == format!("token={expected}")));
+    if header_ok || query_ok {
+        return next.run(req).await;
+    }
+    (StatusCode::UNAUTHORIZED, Json(json!({ "error": "unauthorized" }))).into_response()
 }
 
 pub fn build_router(db: AppDatabase) -> Router {
@@ -88,11 +131,17 @@ pub fn build_router_with_state(state: AppState) -> Router {
         .route("/api/reboot/monte-carlo", get(reboot_monte_carlo_handler))
         .route("/api/reboot/clients/:client_key/profile", get(reboot_client_profile_handler))
         .route("/api/reboot/clients/:client_key/chat", post(reboot_client_chat_handler))
+        .route("/api/reboot/ml/status", get(reboot_ml_status_handler))
+        .route("/api/reboot/ml/weights", post(reboot_ml_weights_handler))
+        .route("/api/reboot/ml/run", post(reboot_ml_run_handler))
+        .route("/api/reboot/ml/stop", post(reboot_ml_stop_handler))
+        .route("/api/reboot/ml/simulate", post(reboot_ml_simulate_handler))
         .route("/api/import/linear", post(import_linear_handler))
         .route("/api/internal/refresh", post(internal_refresh_handler))
         .route("/api/events", get(events_handler))
         .route("/mcp", post(mcp_handler))
         .with_state(state)
+        .layer(middleware::from_fn(bearer_auth_middleware))
         .layer(localhost_cors());
 
     attach_static_fallback(api)
@@ -100,7 +149,7 @@ pub fn build_router_with_state(state: AppState) -> Router {
 
 pub async fn serve(db: AppDatabase, port: u16) -> Result<(), String> {
     let app = build_router(db);
-    let addr = SocketAddr::from(([127, 0, 0, 1], port));
+    let addr = SocketAddr::from((resolve_bind_ip(), port));
     let listener = tokio::net::TcpListener::bind(addr)
         .await
         .map_err(|e| format!("failed to bind {addr}: {e}"))?;
@@ -129,7 +178,7 @@ fn spawn_data_version_poller(db: AppDatabase, tx: broadcast::Sender<String>) {
 }
 
 fn localhost_cors() -> CorsLayer {
-    let origins: Vec<HeaderValue> = [
+    let mut origins: Vec<HeaderValue> = [
         "http://localhost:1420",
         "http://127.0.0.1:1420",
         "http://localhost:4141",
@@ -139,6 +188,14 @@ fn localhost_cors() -> CorsLayer {
     .iter()
     .filter_map(|o| HeaderValue::from_str(o).ok())
     .collect();
+
+    if let Ok(extra) = std::env::var("COMMANDDESK_ALLOWED_ORIGIN") {
+        for part in extra.split(',') {
+            if let Ok(val) = HeaderValue::from_str(part.trim()) {
+                origins.push(val);
+            }
+        }
+    }
 
     CorsLayer::new()
         .allow_origin(origins)
@@ -517,5 +574,64 @@ async fn reboot_client_chat_handler(
             Json(msgs).into_response()
         }
         Err((code, msg)) => status_err(code, msg),
+    }
+}
+
+#[derive(Debug, Deserialize)]
+pub struct MlStatusQuery {
+    pub org_id: Option<String>,
+}
+
+async fn reboot_ml_status_handler(Query(q): Query<MlStatusQuery>) -> Response {
+    Json(reboot_ml::get_ml_status(q.org_id.as_deref()).await).into_response()
+}
+
+async fn reboot_ml_weights_handler(
+    State(state): State<AppState>,
+    Json(input): Json<SaveMlWeightsInput>,
+) -> Response {
+    match reboot_ml::save_ml_weights(input).await {
+        Ok(weights) => {
+            notify_sync(&state.tx);
+            Json(weights).into_response()
+        }
+        Err((code, msg)) => status_err(code, msg),
+    }
+}
+
+async fn reboot_ml_run_handler(
+    State(state): State<AppState>,
+    Json(input): Json<StartMlRunInput>,
+) -> Response {
+    match reboot_ml::start_ml_run(input, state.tx.clone()).await {
+        Ok(run_state) => Json(run_state).into_response(),
+        Err((code, msg)) => status_err(code, msg),
+    }
+}
+
+async fn reboot_ml_stop_handler(State(state): State<AppState>) -> Response {
+    let run_state = reboot_ml::stop_ml_run();
+    notify_sync(&state.tx);
+    Json(run_state).into_response()
+}
+
+async fn reboot_ml_simulate_handler(Json(input): Json<SimulateMlInput>) -> Response {
+    match reboot_ml::simulate_ml_scenarios(input).await {
+        Ok(payload) => Json(payload).into_response(),
+        Err((code, msg)) => status_err(code, msg),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn resolve_bind_ip_defaults_to_localhost() {
+        std::env::remove_var("COMMANDDESK_BIND");
+        assert_eq!(resolve_bind_ip(), [127, 0, 0, 1]);
+        std::env::set_var("COMMANDDESK_BIND", "0.0.0.0");
+        assert_eq!(resolve_bind_ip(), [0, 0, 0, 0]);
+        std::env::remove_var("COMMANDDESK_BIND");
     }
 }
