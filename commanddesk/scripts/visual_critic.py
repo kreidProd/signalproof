@@ -23,6 +23,11 @@ SURFACES = [
     "issue_drawer",
     "cmdk_modal",
     "agent_command_center",
+    "reboot_overview",
+    "reboot_client_profile",
+    "reboot_ads_sop",
+    "reboot_cro",
+    "reboot_overview_dark",
 ]
 
 DOM_AUDIT_JS = """() => {
@@ -132,8 +137,30 @@ def open_surface(page: Page, surface: str) -> None:
         page.keyboard.press("Meta+k")
         page.locator('[data-testid="command-palette"]').wait_for(state="visible", timeout=5000)
     elif surface == "agent_command_center":
+        page.locator('[data-testid="ws-signalproof"]').click()
         page.locator('[data-testid="nav-command-center"]').click()
         page.locator('[data-testid="agent-command-center"]').wait_for(state="visible", timeout=5000)
+    elif surface == "reboot_overview":
+        page.locator('[data-testid="ws-reboot-ops"]').click()
+        page.locator('[data-testid="reboot-nav-overview"]').click()
+        page.locator('[data-testid="reboot-overview-view"]').wait_for(state="visible", timeout=5000)
+    elif surface == "reboot_client_profile":
+        page.locator('[data-testid="ws-reboot-ops"]').click()
+        page.locator('[data-testid="reboot-nav-client_profile"]').click()
+        page.locator('[data-testid="reboot-client-profile"]').wait_for(state="visible", timeout=5000)
+    elif surface == "reboot_ads_sop":
+        page.locator('[data-testid="ws-reboot-ops"]').click()
+        page.locator('[data-testid="reboot-nav-ads_sop"]').click()
+        page.locator('[data-testid="reboot-sop-ads"]').wait_for(state="visible", timeout=5000)
+    elif surface == "reboot_cro":
+        page.locator('[data-testid="ws-reboot-ops"]').click()
+        page.locator('[data-testid="reboot-nav-cro"]').click()
+        page.locator('[data-testid="reboot-cro-view"]').wait_for(state="visible", timeout=5000)
+    elif surface == "reboot_overview_dark":
+        page.locator('[data-testid="ws-reboot-ops"]').click()
+        page.locator('[data-testid="reboot-nav-overview"]').click()
+        page.locator('[data-testid="reboot-overview-view"]').wait_for(state="visible", timeout=5000)
+        page.locator('[data-testid="btn-theme-toggle"]').click()
     page.wait_for_timeout(200)
 
 

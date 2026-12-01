@@ -227,6 +227,74 @@ def assert_triage_and_command_center(page: Page) -> None:
         raise AssertionError(f"Expected badge-needs-input to increment from {before_count}, got {after_count}")
 
 
+def assert_reboot_ops_workspace(page: Page, base_url: str) -> None:
+    page.locator('[data-testid="ws-reboot-ops"]').click()
+    page.locator('[data-testid="reboot-overview-view"]').wait_for(state="visible", timeout=5000)
+    page.locator('[data-testid="overview-pacing-filters"]').wait_for(state="visible", timeout=5000)
+    page.locator('[data-testid^="client-row-"]').first.wait_for(state="visible", timeout=5000)
+
+    # Click client row -> unified Client Profile (COO/CRO/Needs-Me/Blocked, Have/Missing, Ads/Keywords, GA4/Clarity, Audit Chat)
+    page.locator('[data-testid^="client-row-"]').first.click()
+    page.locator('[data-testid="reboot-client-profile"]').wait_for(state="visible", timeout=5000)
+    page.locator('[data-testid="client-ops-lanes"]').wait_for(state="visible", timeout=5000)
+    page.locator('[data-testid="client-have-missing-grid"]').wait_for(state="visible", timeout=5000)
+    page.locator('[data-testid="profile-tab-ads"]').click()
+    page.locator('[data-testid="client-ads-detail"]').wait_for(state="visible", timeout=5000)
+    page.locator('[data-testid="profile-tab-analytics"]').click()
+    page.locator('[data-testid="client-analytics-cards"]').wait_for(state="visible", timeout=5000)
+    page.locator('[data-testid="client-chat-input"]').fill("Did you set up the Zoom?")
+    page.locator('[data-testid="client-chat-send"]').click()
+    page.locator('[data-testid="chat-msg-assistant"]').first.wait_for(state="visible", timeout=5000)
+
+    # Google Ads SOP: checkpoint strip + work-by-phase + scorecard + run read-only -> approve -> phase_1_intake unlocked
+    page.locator('[data-testid="reboot-nav-ads_sop"]').click()
+    page.locator('[data-testid="reboot-sop-ads"]').wait_for(state="visible", timeout=5000)
+    page.locator('[data-testid="checkpoint-strip"]').wait_for(state="visible", timeout=5000)
+    for cp in ("day_0", "day_14", "day_30", "day_60", "day_90"):
+        page.locator(f'[data-testid="checkpoint-card-{cp}"]').wait_for(state="visible", timeout=5000)
+    page.locator('[data-testid="capture-cp-day_14"]').click()
+    page.locator('[data-testid="checkpoint-card-day_14"]').get_by_text("Captured · 8 of 8 measures").wait_for(state="visible", timeout=5000)
+    page.locator('[data-testid="work-by-phase-table"]').wait_for(state="visible", timeout=5000)
+    page.locator('[data-testid="scorecard-table"]').wait_for(state="visible", timeout=5000)
+    page.locator('[data-testid="sop-run-trigger_gate"]').click()
+    page.locator('[data-testid="sop-approve-trigger_gate"]').wait_for(state="visible", timeout=5000)
+    page.locator('[data-testid="sop-approve-trigger_gate"]').click()
+    page.locator('[data-testid="sop-run-phase_1_intake"]').wait_for(state="visible", timeout=5000)
+
+    # SEO/GEO SOP
+    page.locator('[data-testid="reboot-nav-seo_sop"]').click()
+    page.locator('[data-testid="reboot-sop-seo"]').wait_for(state="visible", timeout=5000)
+    page.locator('[data-testid="sop-stage-stage_0_access"]').wait_for(state="visible", timeout=5000)
+
+    # COO Desk & CRO Desk (Monte Carlo card)
+    page.locator('[data-testid="reboot-nav-coo"]').click()
+    page.locator('[data-testid="reboot-coo-view"]').wait_for(state="visible", timeout=5000)
+    page.locator('[data-testid="reboot-nav-cro"]').click()
+    page.locator('[data-testid="cro-monte-carlo-card"]').wait_for(state="visible", timeout=5000)
+
+    # Approvals & Runs + stale hash guard via API (from Python so Chromium does not log 409 console.error)
+    page.locator('[data-testid="reboot-nav-approvals"]').click()
+    page.locator('[data-testid="reboot-approvals-view"]').wait_for(state="visible", timeout=5000)
+    req = urllib.request.Request(
+        f"{base_url}/api/reboot/approvals/apr-demo-1/decide",
+        data=json.dumps({"action_hash": "stale-hash-xyz", "verdict": "approve"}).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    stale_status = 0
+    try:
+        with urllib.request.urlopen(req, timeout=5) as resp:
+            stale_status = resp.status
+    except urllib.error.HTTPError as err:
+        stale_status = err.code
+    if stale_status != 409:
+        raise AssertionError(f"Expected 409 stale rejection, got {stale_status}")
+
+    # Switch back to SignalProof and verify MAI/CD workspace still intact
+    page.locator('[data-testid="ws-signalproof"]').click()
+    page.locator('[data-testid="nav-all"]').wait_for(state="visible", timeout=5000)
+
+
 def run_suite(base_url: str) -> dict[str, Any]:
     errors: list[str] = []
     with sync_playwright() as p:
@@ -243,6 +311,7 @@ def run_suite(base_url: str) -> dict[str, Any]:
         assert_keyboard_shortcuts(page)
         sse_ms = assert_mcp_live_push(page, base_url)
         assert_triage_and_command_center(page)
+        assert_reboot_ops_workspace(page, base_url)
 
         browser.close()
 

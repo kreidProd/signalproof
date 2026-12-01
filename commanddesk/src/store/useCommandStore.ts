@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import {
   api,
   notifyNeedsInput,
+  UnauthorizedError,
   type CreateIssueInput,
   type CreateMilestoneInput,
   type UpdateIssueInput,
@@ -9,14 +10,22 @@ import {
 import type { GroupByMode, NavFilter } from '../lib/filterIssues';
 import type {
   AgentRun,
+  ClientProfilePayload,
   Issue,
   IssueDetail,
   Killswitches,
   Label,
   Milestone,
   Project,
+  RebootApprovalsPayload,
+  RebootCooPayload,
+  RebootCroPayload,
+  RebootOverviewPayload,
+  RebootSopsPayload,
+  RebootTab,
   TelemetryPayload,
   Workspace,
+  WorkspaceSlug,
 } from '../types/domain';
 
 export type ViewMode = 'list' | 'board';
@@ -32,6 +41,25 @@ export type ActiveModal =
 
 const VIEW_MODE_STORAGE_KEY = 'commanddesk.viewMode';
 const THEME_STORAGE_KEY = 'commanddesk_theme';
+const WORKSPACE_STORAGE_KEY = 'commanddesk.workspace';
+
+function readInitialWorkspace(): WorkspaceSlug {
+  try {
+    const saved = localStorage.getItem(WORKSPACE_STORAGE_KEY);
+    if (saved === 'reboot-ops' || saved === 'signalproof') return saved;
+  } catch {
+    // Ignore storage errors.
+  }
+  return 'signalproof';
+}
+
+function persistWorkspace(slug: WorkspaceSlug): void {
+  try {
+    localStorage.setItem(WORKSPACE_STORAGE_KEY, slug);
+  } catch {
+    // Ignore storage errors.
+  }
+}
 
 function applyThemeDom(theme: ThemeMode): void {
   if (typeof document !== 'undefined') {
@@ -107,6 +135,49 @@ export interface CommandStoreState {
   toastMessage: string | null;
   loading: boolean;
   errorMessage: string | null;
+  authRequired: boolean;
+  mobileNavOpen: boolean;
+
+  setAuthRequired: (required: boolean) => void;
+  setMobileNavOpen: (open: boolean) => void;
+
+  activeWorkspaceSlug: WorkspaceSlug;
+  rebootTab: RebootTab;
+  rebootOverview: RebootOverviewPayload | null;
+  rebootSops: RebootSopsPayload | null;
+  rebootCoo: RebootCooPayload | null;
+  rebootCro: RebootCroPayload | null;
+  rebootApprovals: RebootApprovalsPayload | null;
+  rebootLoading: boolean;
+  selectedRebootClient: string | null;
+  clientProfile: ClientProfilePayload | null;
+  clientProfileCache: Record<string, ClientProfilePayload>;
+  clientProfileLoading: boolean;
+
+  setWorkspaceSlug: (slug: WorkspaceSlug) => void;
+  setRebootTab: (tab: RebootTab) => void;
+  selectRebootClient: (clientKey: string, tab?: RebootTab) => void;
+  loadRebootData: () => Promise<void>;
+  loadClientProfile: (clientKey: string) => Promise<void>;
+  sendClientChat: (clientKey: string, message: string) => Promise<void>;
+  runSopReadonly: (clientKey: string, sopKind: 'ads' | 'seo', stageKey: string) => Promise<void>;
+  decideSopGate: (
+    clientKey: string,
+    sopKind: 'ads' | 'seo',
+    stageKey: string,
+    verdict: 'approve' | 'block',
+  ) => Promise<void>;
+  captureSopCheckpoint: (
+    clientKey: string,
+    sopKind: 'ads' | 'seo',
+    checkpointKey: string,
+  ) => Promise<void>;
+  decideRebootApproval: (
+    approvalId: string,
+    actionHash: string,
+    verdict: 'approve' | 'decline',
+    reason?: string,
+  ) => Promise<void>;
 
   setActiveNav: (nav: NavFilter) => void;
   setViewMode: (mode: ViewMode) => void;
@@ -151,6 +222,154 @@ export const useCommandStore = create<CommandStoreState>((set, get) => ({
   toastMessage: null,
   loading: true,
   errorMessage: null,
+  authRequired: false,
+  mobileNavOpen: false,
+
+  setAuthRequired: (required) => set({ authRequired: required }),
+  setMobileNavOpen: (open) => set({ mobileNavOpen: open }),
+
+  activeWorkspaceSlug: readInitialWorkspace(),
+  rebootTab: 'overview',
+  rebootOverview: null,
+  rebootSops: null,
+  rebootCoo: null,
+  rebootCro: null,
+  rebootApprovals: null,
+  rebootLoading: false,
+  selectedRebootClient: null,
+  clientProfile: null,
+  clientProfileCache: {},
+  clientProfileLoading: false,
+
+  setWorkspaceSlug: (slug) => {
+    persistWorkspace(slug);
+    set({ activeWorkspaceSlug: slug });
+    if (slug === 'reboot-ops') {
+      void get().loadRebootData();
+    }
+  },
+  setRebootTab: (tab) => set({ rebootTab: tab }),
+  selectRebootClient: (clientKey, tab) => {
+    set((state) => ({
+      selectedRebootClient: clientKey,
+      rebootTab: tab ?? state.rebootTab,
+    }));
+    if (tab === 'client_profile') {
+      void get().loadClientProfile(clientKey);
+    }
+  },
+  loadClientProfile: async (clientKey) => {
+    const cached = get().clientProfileCache[clientKey];
+    if (cached) {
+      set({ clientProfile: cached, clientProfileLoading: false });
+    } else {
+      set({ clientProfileLoading: true });
+    }
+    try {
+      const profile = await api.getRebootClientProfile(clientKey);
+      set((state) => ({
+        clientProfile: profile,
+        clientProfileCache: { ...state.clientProfileCache, [clientKey]: profile },
+        clientProfileLoading: false,
+      }));
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Failed to load client profile';
+      set({ clientProfileLoading: false, toastMessage: msg });
+    }
+  },
+  sendClientChat: async (clientKey, message) => {
+    try {
+      const chatHistory = await api.sendClientChat(clientKey, message);
+      set((state) => {
+        const updated = state.clientProfile
+          ? { ...state.clientProfile, chat_history: chatHistory }
+          : null;
+        return {
+          clientProfile: updated,
+          clientProfileCache: updated
+            ? { ...state.clientProfileCache, [clientKey]: updated }
+            : state.clientProfileCache,
+        };
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Chat send failed';
+      set({ toastMessage: msg });
+    }
+  },
+  loadRebootData: async () => {
+    set({ rebootLoading: true });
+    try {
+      const [overview, sops, coo, cro, approvals] = await Promise.all([
+        api.getRebootOverview(),
+        api.getRebootSops(),
+        api.getRebootCoo(),
+        api.getRebootCro(),
+        api.getRebootApprovals(),
+      ]);
+      set({
+        rebootOverview: overview,
+        rebootSops: sops,
+        rebootCoo: coo,
+        rebootCro: cro,
+        rebootApprovals: approvals,
+        rebootLoading: false,
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Failed to load Reboot Ops';
+      set({ rebootLoading: false, toastMessage: msg });
+    }
+  },
+  runSopReadonly: async (clientKey, sopKind, stageKey) => {
+    try {
+      await api.runSopReadonly({ client_key: clientKey, sop_kind: sopKind, stage_key: stageKey });
+      const sops = await api.getRebootSops();
+      set({ rebootSops: sops, toastMessage: `Read-only check ready at gate (${stageKey})` });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'SOP read-only run failed';
+      set({ toastMessage: msg });
+    }
+  },
+  decideSopGate: async (clientKey, sopKind, stageKey, verdict) => {
+    try {
+      await api.decideSopGate({ client_key: clientKey, sop_kind: sopKind, stage_key: stageKey, verdict });
+      const sops = await api.getRebootSops();
+      set({
+        rebootSops: sops,
+        toastMessage: verdict === 'approve' ? `Approved gate ${stageKey}` : `Held gate ${stageKey}`,
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'SOP gate update failed';
+      set({ toastMessage: msg });
+    }
+  },
+  captureSopCheckpoint: async (clientKey, sopKind, checkpointKey) => {
+    try {
+      await api.captureSopCheckpoint({
+        client_key: clientKey,
+        sop_kind: sopKind,
+        checkpoint_key: checkpointKey,
+      });
+      const sops = await api.getRebootSops();
+      set({ rebootSops: sops, toastMessage: `Captured ${checkpointKey} snapshot` });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Checkpoint capture failed';
+      set({ toastMessage: msg });
+    }
+  },
+  decideRebootApproval: async (approvalId, actionHash, verdict, reason) => {
+    try {
+      await api.decideRebootApproval(approvalId, { action_hash: actionHash, verdict, reason });
+      const [approvals, overview] = await Promise.all([api.getRebootApprovals(), api.getRebootOverview()]);
+      set({
+        rebootApprovals: approvals,
+        rebootOverview: overview,
+        toastMessage: verdict === 'approve' ? 'Approval recorded' : 'Proposal declined',
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Approval decision failed';
+      set({ toastMessage: msg });
+    }
+  },
 
   setActiveNav: (nav) => set({ activeNav: nav }),
   setViewMode: (mode) => {
@@ -208,6 +427,10 @@ export const useCommandStore = create<CommandStoreState>((set, get) => ({
         errorMessage: null,
       });
     } catch (err) {
+      if (err instanceof UnauthorizedError) {
+        set({ authRequired: true, loading: false });
+        return;
+      }
       const msg = err instanceof Error ? err.message : 'Failed to load workspace';
       set({ loading: false, errorMessage: msg });
     }

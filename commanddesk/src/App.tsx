@@ -1,5 +1,7 @@
+import { Menu, X } from 'lucide-react';
 import { useEffect, useMemo } from 'react';
 import { AgentCommandCenter } from './components/AgentCommandCenter';
+import { CloudAuthGate } from './components/CloudAuthGate';
 import { CommandPalette } from './components/CommandPalette';
 import { GroupedListView } from './components/GroupedListView';
 import { IssueDrawer } from './components/IssueDrawer';
@@ -7,11 +9,39 @@ import { KanbanBoard } from './components/KanbanBoard';
 import { MilestonesTimeline, NewMilestoneModal } from './components/MilestonesTimeline';
 import { Sidebar } from './components/Sidebar';
 import { TopBar } from './components/TopBar';
+import { RebootApprovalsView } from './components/reboot/RebootApprovalsView';
+import { RebootClientProfile } from './components/reboot/RebootClientProfile';
+import { RebootCooDesk } from './components/reboot/RebootCooDesk';
+import { RebootCroDesk } from './components/reboot/RebootCroDesk';
+import { RebootMlOptimizerView } from './components/reboot/RebootMlOptimizerView';
+import { RebootOverview } from './components/reboot/RebootOverview';
+import { RebootSopView } from './components/reboot/RebootSopView';
 import { subscribeEvents } from './lib/api';
 import { filterIssues, groupIssues } from './lib/filterIssues';
 import { resolveShortcut, type ShortcutAction } from './lib/shortcuts';
 import { useCommandStore } from './store/useCommandStore';
-import type { Issue } from './types/domain';
+import type { Issue, RebootTab } from './types/domain';
+
+function renderRebootTab(tab: RebootTab) {
+  switch (tab) {
+    case 'overview':
+      return <RebootOverview />;
+    case 'client_profile':
+      return <RebootClientProfile />;
+    case 'ads_sop':
+      return <RebootSopView sopKind="ads" />;
+    case 'seo_sop':
+      return <RebootSopView sopKind="seo" />;
+    case 'coo':
+      return <RebootCooDesk />;
+    case 'cro':
+      return <RebootCroDesk />;
+    case 'ml_optimizer':
+      return <RebootMlOptimizerView />;
+    case 'approvals':
+      return <RebootApprovalsView />;
+  }
+}
 
 function stepSelection(issues: Issue[], currentId: string | null, delta: 1 | -1): string | null {
   if (issues.length === 0) return null;
@@ -20,6 +50,78 @@ function stepSelection(issues: Issue[], currentId: string | null, delta: 1 | -1)
   if (idx < 0) return issues[0].id;
   const nextIdx = Math.max(0, Math.min(issues.length - 1, idx + delta));
   return issues[nextIdx].id;
+}
+
+function MobileTopBar({
+  isReboot,
+  onOpenNav,
+  onSwitchWorkspace,
+}: {
+  isReboot: boolean;
+  onOpenNav: () => void;
+  onSwitchWorkspace: (slug: 'signalproof' | 'reboot-ops') => void;
+}) {
+  return (
+    <div
+      data-testid="mobile-topbar"
+      className="flex h-12 shrink-0 items-center justify-between border-b border-[var(--cd-border)] bg-[var(--cd-sidebar)] px-3 md:hidden"
+    >
+      <button
+        type="button"
+        data-testid="mobile-menu-btn"
+        onClick={onOpenNav}
+        className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--cd-border)] bg-[var(--cd-surface)] text-[var(--cd-text)]"
+        aria-label="Open menu"
+      >
+        <Menu className="h-4 w-4" />
+      </button>
+      <span className="text-[13.5px] font-semibold text-[var(--cd-text)]">
+        {isReboot ? 'Reboot Ops' : 'SignalProof'}
+      </span>
+      <button
+        type="button"
+        onClick={() => onSwitchWorkspace(isReboot ? 'signalproof' : 'reboot-ops')}
+        className="rounded-md border border-[var(--cd-border)] bg-[var(--cd-surface)] px-2 py-1 text-[11px] font-medium text-[var(--cd-text)]"
+      >
+        {isReboot ? 'SignalProof' : 'Reboot Ops'}
+      </button>
+    </div>
+  );
+}
+
+function ResponsiveSidebar({
+  mobileNavOpen,
+  onClose,
+}: {
+  mobileNavOpen: boolean;
+  onClose: () => void;
+}) {
+  return (
+    <>
+      {mobileNavOpen && (
+        <div className="fixed inset-0 z-40 bg-black/40 md:hidden" onClick={onClose}>
+          <button
+            type="button"
+            onClick={onClose}
+            className="fixed right-3 top-3 z-50 flex h-8 w-8 items-center justify-center rounded-full bg-[var(--cd-surface)] text-[var(--cd-text)]"
+            aria-label="Close menu"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      )}
+      <div
+        className={`fixed inset-y-0 left-0 z-50 h-full shrink-0 transition-transform md:static md:translate-x-0 ${
+          mobileNavOpen ? 'translate-x-0 shadow-2xl' : '-translate-x-full'
+        }`}
+        onClick={() => {
+          if (mobileNavOpen) onClose();
+        }}
+      >
+        <Sidebar />
+      </div>
+    </>
+  );
 }
 
 export function App() {
@@ -36,8 +138,16 @@ export function App() {
   const toastMessage = useCommandStore((s) => s.toastMessage);
   const loading = useCommandStore((s) => s.loading);
   const errorMessage = useCommandStore((s) => s.errorMessage);
+  const activeWorkspaceSlug = useCommandStore((s) => s.activeWorkspaceSlug);
+  const rebootTab = useCommandStore((s) => s.rebootTab);
+  const authRequired = useCommandStore((s) => s.authRequired);
+  const mobileNavOpen = useCommandStore((s) => s.mobileNavOpen);
 
   const loadBootstrap = useCommandStore((s) => s.loadBootstrap);
+  const loadRebootData = useCommandStore((s) => s.loadRebootData);
+  const setAuthRequired = useCommandStore((s) => s.setAuthRequired);
+  const setMobileNavOpen = useCommandStore((s) => s.setMobileNavOpen);
+  const setWorkspaceSlug = useCommandStore((s) => s.setWorkspaceSlug);
   const setSelectedIssueId = useCommandStore((s) => s.setSelectedIssueId);
   const openDrawer = useCommandStore((s) => s.openDrawer);
   const closeDrawer = useCommandStore((s) => s.closeDrawer);
@@ -47,11 +157,17 @@ export function App() {
 
   useEffect(() => {
     void loadBootstrap();
+    if (activeWorkspaceSlug === 'reboot-ops') {
+      void loadRebootData();
+    }
     const unsub = subscribeEvents(() => {
       void loadBootstrap(true);
+      if (useCommandStore.getState().activeWorkspaceSlug === 'reboot-ops') {
+        void loadRebootData();
+      }
     });
     return unsub;
-  }, [loadBootstrap]);
+  }, [loadBootstrap, loadRebootData, activeWorkspaceSlug]);
 
   useEffect(() => {
     if (!toastMessage) return undefined;
@@ -126,16 +242,39 @@ export function App() {
     return <GroupedListView groups={groupedIssues} />;
   }
 
+  if (authRequired) {
+    return (
+      <CloudAuthGate
+        onSignedIn={() => {
+          setAuthRequired(false);
+          void loadBootstrap();
+          if (activeWorkspaceSlug === 'reboot-ops') void loadRebootData();
+        }}
+      />
+    );
+  }
+
   return (
-    <div className="flex h-full w-full overflow-hidden bg-[var(--cd-canvas)] text-[var(--cd-text)]">
-      <Sidebar />
-      <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-        <TopBar filteredCount={filteredIssues.length} />
-        <div className="flex min-h-0 flex-1 overflow-hidden">
-          {renderMainContent()}
-          <IssueDrawer />
+    <div className="flex h-full w-full flex-col overflow-hidden bg-[var(--cd-canvas)] text-[var(--cd-text)] md:flex-row">
+      <MobileTopBar
+        isReboot={activeWorkspaceSlug === 'reboot-ops'}
+        onOpenNav={() => setMobileNavOpen(true)}
+        onSwitchWorkspace={setWorkspaceSlug}
+      />
+      <ResponsiveSidebar mobileNavOpen={mobileNavOpen} onClose={() => setMobileNavOpen(false)} />
+      {activeWorkspaceSlug === 'reboot-ops' ? (
+        <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+          {renderRebootTab(rebootTab)}
         </div>
-      </div>
+      ) : (
+        <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+          <TopBar filteredCount={filteredIssues.length} />
+          <div className="flex min-h-0 flex-1 overflow-hidden">
+            {renderMainContent()}
+            <IssueDrawer />
+          </div>
+        </div>
+      )}
 
       <CommandPalette />
       <NewMilestoneModal />

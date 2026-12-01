@@ -1,6 +1,8 @@
 import { invoke } from '@tauri-apps/api/core';
 import type {
   BootstrapPayload,
+  ClientChatMessage,
+  ClientProfilePayload,
   Comment,
   Issue,
   IssueDetail,
@@ -8,6 +10,17 @@ import type {
   Killswitches,
   Milestone,
   MilestoneStatus,
+  MlRunState,
+  MlSimulationPayload,
+  MlStatusPayload,
+  MlWeights,
+  RebootApprovalsPayload,
+  RebootCooPayload,
+  RebootCroPayload,
+  RebootOverviewPayload,
+  RebootSopsPayload,
+  SopCheckpointCard,
+  SopGateItem,
   TelemetryPayload,
   TriageResult,
 } from '../types/domain';
@@ -55,15 +68,64 @@ export interface UpdateMilestoneInput {
   description?: string;
 }
 
+const API_TOKEN_KEY = 'commanddesk_api_token';
+const REMOTE_URL_KEY = 'commanddesk_remote_url';
+
+export class UnauthorizedError extends Error {
+  constructor() {
+    super('Unauthorized');
+    this.name = 'UnauthorizedError';
+  }
+}
+
+export function getStoredApiToken(): string {
+  try {
+    return localStorage.getItem(API_TOKEN_KEY) ?? '';
+  } catch {
+    return '';
+  }
+}
+
+export function setStoredApiToken(token: string): void {
+  try {
+    localStorage.setItem(API_TOKEN_KEY, token);
+  } catch {
+    // Ignore storage errors.
+  }
+}
+
+function getBaseUrl(): string {
+  try {
+    const remote = localStorage.getItem(REMOTE_URL_KEY)?.trim().replace(/\/+$/, '');
+    if (remote) return remote;
+  } catch {
+    // Ignore storage errors.
+  }
+  return isTauriRuntime() ? 'http://127.0.0.1:4141' : '';
+}
+
 function isTauriRuntime(): boolean {
   return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 }
 
+function resolveHttpUrl(path: string): string {
+  const base = getBaseUrl();
+  if (base && path.startsWith('/')) {
+    return `${base}${path}`;
+  }
+  return path;
+}
+
 async function httpRequest<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(path, {
-    headers: { 'Content-Type': 'application/json', ...(init?.headers ?? {}) },
+  const token = getStoredApiToken().trim();
+  const authHeader: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
+  const res = await fetch(resolveHttpUrl(path), {
+    headers: { 'Content-Type': 'application/json', ...authHeader, ...(init?.headers ?? {}) },
     ...init,
   });
+  if (res.status === 401) {
+    throw new UnauthorizedError();
+  }
   if (!res.ok) {
     const text = await res.text().catch(() => '');
     throw new Error(text || `HTTP ${res.status} on ${path}`);
@@ -156,13 +218,136 @@ export const api = {
       body: JSON.stringify(patch),
     });
   },
+
+  getRebootOverview(): Promise<RebootOverviewPayload> {
+    return httpRequest('/api/reboot/overview');
+  },
+
+  getRebootSops(): Promise<RebootSopsPayload> {
+    return httpRequest('/api/reboot/sops');
+  },
+
+  runSopReadonly(input: {
+    client_key: string;
+    sop_kind: 'ads' | 'seo';
+    stage_key: string;
+  }): Promise<SopGateItem> {
+    return httpRequest('/api/reboot/sops/run-readonly', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  },
+
+  decideSopGate(input: {
+    client_key: string;
+    sop_kind: 'ads' | 'seo';
+    stage_key: string;
+    verdict: 'approve' | 'block';
+    note?: string;
+  }): Promise<SopGateItem> {
+    return httpRequest('/api/reboot/sops/gate-decide', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  },
+
+  captureSopCheckpoint(input: {
+    client_key: string;
+    sop_kind: 'ads' | 'seo';
+    checkpoint_key: string;
+  }): Promise<SopCheckpointCard> {
+    return httpRequest('/api/reboot/sops/capture-checkpoint', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  },
+
+  getRebootCoo(): Promise<RebootCooPayload> {
+    return httpRequest('/api/reboot/coo');
+  },
+
+  getRebootCro(): Promise<RebootCroPayload> {
+    return httpRequest('/api/reboot/cro');
+  },
+
+  getRebootApprovals(): Promise<RebootApprovalsPayload> {
+    return httpRequest('/api/reboot/approvals');
+  },
+
+  decideRebootApproval(
+    approvalId: string,
+    input: { action_hash: string; verdict: 'approve' | 'decline'; reason?: string },
+  ): Promise<{ id: string; status: string; ui_state: string; decided_at: string; mode: string }> {
+    return httpRequest(`/api/reboot/approvals/${encodeURIComponent(approvalId)}/decide`, {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  },
+
+  getRebootClientProfile(clientKey: string): Promise<ClientProfilePayload> {
+    return httpRequest(`/api/reboot/clients/${encodeURIComponent(clientKey)}/profile`);
+  },
+
+  sendClientChat(clientKey: string, message: string): Promise<ClientChatMessage[]> {
+    return httpRequest(`/api/reboot/clients/${encodeURIComponent(clientKey)}/chat`, {
+      method: 'POST',
+      body: JSON.stringify({ message }),
+    });
+  },
+
+  fetchRebootMlStatus(orgId?: string): Promise<MlStatusPayload> {
+    const q = orgId ? `?org_id=${encodeURIComponent(orgId)}` : '';
+    return httpRequest(`/api/reboot/ml/status${q}`);
+  },
+
+  saveRebootMlWeights(orgId: string, weights: MlWeights): Promise<MlWeights> {
+    return httpRequest('/api/reboot/ml/weights', {
+      method: 'POST',
+      body: JSON.stringify({ org_id: orgId, weights }),
+    });
+  },
+
+  startRebootMlRun(
+    orgId: string,
+    mode: 'full' | 'sync_only' | 'dry_run_only' = 'full',
+  ): Promise<MlRunState> {
+    return httpRequest('/api/reboot/ml/run', {
+      method: 'POST',
+      body: JSON.stringify({ org_id: orgId, mode }),
+    });
+  },
+
+  stopRebootMlRun(): Promise<MlRunState> {
+    return httpRequest('/api/reboot/ml/stop', { method: 'POST' });
+  },
+
+  applyRebootMlReport(orgId: string): Promise<MlRunState> {
+    return httpRequest('/api/reboot/ml/apply', {
+      method: 'POST',
+      body: JSON.stringify({ org_id: orgId }),
+    });
+  },
+
+  runRebootMlSimulation(
+    orgId: string,
+    scenario: string,
+    weights: MlWeights,
+    trials = 10000,
+  ): Promise<MlSimulationPayload> {
+    return httpRequest('/api/reboot/ml/simulate', {
+      method: 'POST',
+      body: JSON.stringify({ org_id: orgId, scenario, weights, trials }),
+    });
+  },
 };
 
 export function subscribeEvents(onSync: () => void): () => void {
   if (typeof window === 'undefined' || typeof EventSource === 'undefined') {
     return () => undefined;
   }
-  const url = isTauriRuntime() ? 'http://127.0.0.1:4141/api/events' : '/api/events';
+  const token = getStoredApiToken().trim();
+  const baseUrl = resolveHttpUrl('/api/events');
+  const url = token ? `${baseUrl}?token=${encodeURIComponent(token)}` : baseUrl;
   const es = new EventSource(url);
   const handler = () => onSync();
   es.addEventListener('sync', handler);

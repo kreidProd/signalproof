@@ -5,6 +5,7 @@ use chrono::{Duration, NaiveDate, Utc};
 use rusqlite::{params, Connection};
 
 const INIT_SQL: &str = include_str!("../migrations/001_init.sql");
+const REBOOT_OPS_SQL: &str = include_str!("../migrations/002_reboot_ops.sql");
 
 #[derive(Clone)]
 pub struct AppDatabase {
@@ -26,11 +27,14 @@ impl AppDatabase {
         let conn = Connection::open(path).map_err(|e| format!("sqlite open failed: {e}"))?;
         conn.execute_batch(INIT_SQL)
             .map_err(|e| format!("migration failed: {e}"))?;
+        conn.execute_batch(REBOOT_OPS_SQL)
+            .map_err(|e| format!("reboot_ops migration failed: {e}"))?;
         let db = Self {
             path: path.to_path_buf(),
             conn: Arc::new(Mutex::new(conn)),
         };
         db.ensure_default_seed()?;
+        db.ensure_reboot_workspace_seed()?;
         Ok(db)
     }
 
@@ -61,6 +65,19 @@ impl AppDatabase {
                 return Ok(());
             }
             seed_default_records(conn)
+        })
+    }
+
+    fn ensure_reboot_workspace_seed(&self) -> Result<(), String> {
+        let ts = now_iso();
+        self.with_conn(|conn| {
+            conn.execute(
+                "INSERT OR IGNORE INTO workspaces (id, slug, name, issue_prefix, next_issue_num, scanner_paused, outbound_paused, created_at)
+                 VALUES ('ws-reboot', 'reboot-ops', 'Reboot Ops', 'RBT', 1, 0, 0, ?1)",
+                params![ts],
+            )
+            .map_err(|e| e.to_string())?;
+            Ok(())
         })
     }
 

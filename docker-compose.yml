@@ -1,0 +1,49 @@
+services:
+  caddy:
+    image: caddy:2.8-alpine
+    restart: unless-stopped
+    mem_limit: 128m
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - control-plane
+
+  control-plane:
+    build:
+      context: .
+      dockerfile: crates/control-plane/Dockerfile
+    restart: unless-stopped
+    mem_limit: 96m
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      SIDECAR_URL: http://sidecar:8001
+      CONTROL_PLANE_BIND: 0.0.0.0:8080
+    depends_on:
+      - sidecar
+
+  sidecar:
+    build:
+      context: ./sidecar
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    mem_limit: 3200m
+    shm_size: 1gb
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      MAX_CONCURRENT_CONTEXTS: "4"
+      SCAN_TIMEOUT_SECONDS: "45"
+    expose:
+      - "8001"
+
+volumes:
+  caddy_data:
+  caddy_config:

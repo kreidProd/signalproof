@@ -12,3 +12,12 @@ playwright-report/
 test-results/
 .DS_Store
 commanddesk/artifacts/screenshots/
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mutmut-cache
+*.tsbuildinfo
+seed_domains.txt
+.wrangler/

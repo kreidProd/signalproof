@@ -1,0 +1,30 @@
+{
+  "version": "1.0.0",
+  "framework_scope": [
+    "FTC Act Section 5",
+    "State Consumer Health-Data Privacy Frameworks"
+  ],
+  "health_context_patterns": [
+    "/glp-1",
+    "/weight-loss",
+    "/symptom",
+    "/prescription",
+    "/fertility",
+    "/mental-health",
+    "/intake",
+    "/condition"
+  ],
+  "target_tracker_categories": [
+    "ad_pixel",
+    "analytics",
+    "session_replay"
+  ],
+  "rules": [
+    {
+      "rule_id": "HEALTH_CONTEXT_THIRD_PARTY_TRANSMISSION",
+      "title": "Health-Context Page or Parameter Transmitted to Third-Party Endpoint",
+      "framework": "FTC Act Section 5 & State Consumer Health-Data Privacy Frameworks",
+      "description": "Observed third-party ad or analytics request firing while browsing a health-context URL path or parameter."
+    }
+  ]
+}
