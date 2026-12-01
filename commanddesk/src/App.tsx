@@ -22,6 +22,47 @@ import { resolveShortcut, type ShortcutAction } from './lib/shortcuts';
 import { useCommandStore } from './store/useCommandStore';
 import type { Issue, RebootTab } from './types/domain';
 
+const MOBILE_REBOOT_TABS: { id: RebootTab; label: string }[] = [
+  { id: 'overview', label: 'Overview' },
+  { id: 'client_profile', label: 'Profile' },
+  { id: 'ads_sop', label: 'Ads SOP' },
+  { id: 'seo_sop', label: 'SEO SOP' },
+  { id: 'coo', label: 'COO' },
+  { id: 'cro', label: 'CRO' },
+  { id: 'approvals', label: 'Approvals' },
+];
+
+function MobileRebootTabBar({
+  activeTab,
+  onSelect,
+}: {
+  activeTab: RebootTab;
+  onSelect: (tab: RebootTab) => void;
+}) {
+  return (
+    <div
+      data-testid="mobile-reboot-tabs"
+      className="flex shrink-0 items-center gap-1 overflow-x-auto border-b border-[var(--cd-border)] bg-[var(--cd-surface)] px-3 py-2 md:hidden"
+    >
+      {MOBILE_REBOOT_TABS.map((t) => (
+        <button
+          key={t.id}
+          type="button"
+          data-testid={`mobile-tab-${t.id}`}
+          onClick={() => onSelect(t.id)}
+          className={`shrink-0 rounded-lg px-2.5 py-1 text-[12px] font-medium transition-colors ${
+            activeTab === t.id
+              ? 'bg-[var(--cd-selected)] text-[var(--cd-text)]'
+              : 'text-[var(--cd-muted)] hover:bg-[var(--cd-hover)]'
+          }`}
+        >
+          {t.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 function renderRebootTab(tab: RebootTab) {
   switch (tab) {
     case 'overview':
@@ -114,9 +155,6 @@ function ResponsiveSidebar({
         className={`fixed inset-y-0 left-0 z-50 h-full shrink-0 transition-transform md:static md:translate-x-0 ${
           mobileNavOpen ? 'translate-x-0 shadow-2xl' : '-translate-x-full'
         }`}
-        onClick={() => {
-          if (mobileNavOpen) onClose();
-        }}
       >
         <Sidebar />
       </div>
@@ -148,6 +186,7 @@ export function App() {
   const setAuthRequired = useCommandStore((s) => s.setAuthRequired);
   const setMobileNavOpen = useCommandStore((s) => s.setMobileNavOpen);
   const setWorkspaceSlug = useCommandStore((s) => s.setWorkspaceSlug);
+  const setRebootTab = useCommandStore((s) => s.setRebootTab);
   const setSelectedIssueId = useCommandStore((s) => s.setSelectedIssueId);
   const openDrawer = useCommandStore((s) => s.openDrawer);
   const closeDrawer = useCommandStore((s) => s.closeDrawer);
@@ -261,6 +300,9 @@ export function App() {
         onOpenNav={() => setMobileNavOpen(true)}
         onSwitchWorkspace={setWorkspaceSlug}
       />
+      {activeWorkspaceSlug === 'reboot-ops' && (
+        <MobileRebootTabBar activeTab={rebootTab} onSelect={setRebootTab} />
+      )}
       <ResponsiveSidebar mobileNavOpen={mobileNavOpen} onClose={() => setMobileNavOpen(false)} />
       {activeWorkspaceSlug === 'reboot-ops' ? (
         <div className="flex min-w-0 flex-1 flex-col overflow-hidden">

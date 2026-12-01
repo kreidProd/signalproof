@@ -16,7 +16,7 @@ export function RebootCroDesk() {
   const mc = cro.monte_carlo;
 
   return (
-    <div className="flex-1 overflow-y-auto p-6 space-y-6" data-testid="reboot-cro-view">
+    <div className="flex-1 overflow-y-auto p-4 pb-8 md:p-6 space-y-6" data-testid="reboot-cro-view">
       <SectionHeader
         title="CRO Desk — Reboot Sales Funnel & Monte Carlo Revenue"
         subtitle="Connects -> Booked -> Showed -> Closed (Book rate bounded <= 100%, $1M+ gate at >= 70 Google reviews)."

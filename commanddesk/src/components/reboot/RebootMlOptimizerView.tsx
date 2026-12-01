@@ -639,6 +639,39 @@ function MlSimulationLab({
   );
 }
 
+function msgFromErr(err: unknown, fallback: string): string {
+  return err instanceof Error ? err.message : fallback;
+}
+
+function MlKpiGrid({ payload }: { payload: MlStatusPayload }) {
+  const latest = payload.reports[0];
+  const readiness = computeTrainingReadinessPct(payload.progress);
+  return (
+    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <KpiCard
+        label="GBDT Training Readiness"
+        value={`${readiness}%`}
+        sub={`${payload.progress.total_leads}/${payload.progress.min_leads_for_gbdt} leads · ${payload.progress.closed_jobs}/${payload.progress.min_closed_for_gbdt} closed`}
+      />
+      <KpiCard
+        label="Close Classifier ROC-AUC"
+        value={latest ? latest.close_roc_auc.toFixed(2) : '—'}
+        sub={latest ? latest.backend : 'No runs yet'}
+      />
+      <KpiCard
+        label="Profit Regressor MAE"
+        value={latest ? formatUsd(latest.profit_mae_usd) : '—'}
+        sub={latest ? `${latest.waste_clusters} waste clusters` : 'Awaiting first run'}
+      />
+      <KpiCard
+        label="Ops Attribution Volume"
+        value={payload.progress.search_term_rows.toLocaleString()}
+        sub={`${payload.progress.total_leads} CRM leads · ${payload.reports.length} reports`}
+      />
+    </div>
+  );
+}
+
 export function RebootMlOptimizerView() {
   const showToast = useCommandStore((s) => s.showToast);
   const [payload, setPayload] = useState<MlStatusPayload | null>(null);
@@ -655,7 +688,7 @@ export function RebootMlOptimizerView() {
         const res = await api.runRebootMlSimulation(orgId, scKey, w, 10000);
         setSimPayload(res);
       } catch (err) {
-        showToast(err instanceof Error ? err.message : 'Simulation failed');
+        showToast(msgFromErr(err, 'Simulation failed'));
       } finally {
         setSimRunning(false);
       }
@@ -695,7 +728,6 @@ export function RebootMlOptimizerView() {
   }
 
   const latest = payload.reports[0];
-  const readiness = computeTrainingReadinessPct(payload.progress);
   const dirty = !weightsEqual(draftWeights, payload.weights);
 
   const handleSave = async () => {
@@ -706,7 +738,7 @@ export function RebootMlOptimizerView() {
       setDraftWeights(saved);
       showToast('ML weights saved to ops.');
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Failed to save weights');
+      showToast(msgFromErr(err, 'Failed to save weights'));
     } finally {
       setSaving(false);
     }
@@ -717,7 +749,7 @@ export function RebootMlOptimizerView() {
       const runState = await api.startRebootMlRun(payload.selected_org_id, mode);
       setPayload((p) => (p ? { ...p, run_state: runState } : p));
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Failed to start ML run');
+      showToast(msgFromErr(err, 'Failed to start ML run'));
     }
   };
 
@@ -733,7 +765,7 @@ export function RebootMlOptimizerView() {
       setPayload((p) => (p ? { ...p, run_state: runState } : p));
       showToast('Applying pending negative keywords...');
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Failed to apply report');
+      showToast(msgFromErr(err, 'Failed to apply report'));
     }
   };
 
@@ -760,28 +792,7 @@ export function RebootMlOptimizerView() {
         }
       />
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <KpiCard
-          label="GBDT Training Readiness"
-          value={`${readiness}%`}
-          sub={`${payload.progress.total_leads}/${payload.progress.min_leads_for_gbdt} leads · ${payload.progress.closed_jobs}/${payload.progress.min_closed_for_gbdt} closed`}
-        />
-        <KpiCard
-          label="Close Classifier ROC-AUC"
-          value={latest ? latest.close_roc_auc.toFixed(2) : '—'}
-          sub={latest ? latest.backend : 'No runs yet'}
-        />
-        <KpiCard
-          label="Profit Regressor MAE"
-          value={latest ? formatUsd(latest.profit_mae_usd) : '—'}
-          sub={latest ? `${latest.waste_clusters} waste clusters` : 'Awaiting first run'}
-        />
-        <KpiCard
-          label="Ops Attribution Volume"
-          value={payload.progress.search_term_rows.toLocaleString()}
-          sub={`${payload.progress.total_leads} CRM leads · ${payload.reports.length} reports`}
-        />
-      </div>
+      <MlKpiGrid payload={payload} />
 
       <MlOffloadLinksBar />
 

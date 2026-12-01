@@ -285,7 +285,7 @@ export function RebootSopView({ sopKind }: { sopKind: 'ads' | 'seo' }) {
   const v = deriveSopViewData(clients, selectedRebootClient, sops, sopKind);
 
   return (
-    <div className="flex-1 overflow-y-auto p-6 space-y-6" data-testid={`reboot-sop-${sopKind}`}>
+    <div className="flex-1 overflow-y-auto p-4 pb-8 md:p-6 space-y-6" data-testid={`reboot-sop-${sopKind}`}>
       <SopHeader
         clientName={v.clientName}
         market={v.market}

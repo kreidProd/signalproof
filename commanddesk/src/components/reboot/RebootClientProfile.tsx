@@ -95,8 +95,8 @@ export function RebootClientProfile() {
   const c = profile.client;
 
   return (
-    <div className="flex flex-1 flex-col overflow-hidden lg:flex-row" data-testid="reboot-client-profile">
-      <div className="flex-1 overflow-y-auto p-6 space-y-5">
+    <div className="flex flex-1 flex-col overflow-y-auto lg:flex-row lg:overflow-hidden" data-testid="reboot-client-profile">
+      <div className="flex-1 p-4 md:p-6 space-y-5 lg:overflow-y-auto">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--cd-border)] pb-4">
           <div>
             <div className="text-[11px] font-semibold tracking-wider text-[var(--cd-muted)] uppercase">

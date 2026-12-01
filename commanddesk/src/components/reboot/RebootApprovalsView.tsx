@@ -14,7 +14,7 @@ export function RebootApprovalsView() {
   }
 
   return (
-    <div className="flex-1 overflow-y-auto p-6 space-y-6" data-testid="reboot-approvals-view">
+    <div className="flex-1 overflow-y-auto p-4 pb-8 md:p-6 space-y-6" data-testid="reboot-approvals-view">
       <SectionHeader
         title="Approvals & Agent Runs"
         subtitle="Owner-gated proposals: Approve/Decline writes only to public.approvals with action_hash concurrency guard."

@@ -243,12 +243,12 @@ export const useCommandStore = create<CommandStoreState>((set, get) => ({
 
   setWorkspaceSlug: (slug) => {
     persistWorkspace(slug);
-    set({ activeWorkspaceSlug: slug });
+    set({ activeWorkspaceSlug: slug, mobileNavOpen: false });
     if (slug === 'reboot-ops') {
       void get().loadRebootData();
     }
   },
-  setRebootTab: (tab) => set({ rebootTab: tab }),
+  setRebootTab: (tab) => set({ rebootTab: tab, mobileNavOpen: false }),
   selectRebootClient: (clientKey, tab) => {
     set((state) => ({
       selectedRebootClient: clientKey,
@@ -371,7 +371,7 @@ export const useCommandStore = create<CommandStoreState>((set, get) => ({
     }
   },
 
-  setActiveNav: (nav) => set({ activeNav: nav }),
+  setActiveNav: (nav) => set({ activeNav: nav, mobileNavOpen: false }),
   setViewMode: (mode) => {
     persistViewMode(mode);
     set({ viewMode: mode });

@@ -13,7 +13,7 @@ export function RebootCooDesk() {
   }
 
   return (
-    <div className="flex-1 overflow-y-auto p-6 space-y-6" data-testid="reboot-coo-view">
+    <div className="flex-1 overflow-y-auto p-4 pb-8 md:p-6 space-y-6" data-testid="reboot-coo-view">
       <SectionHeader
         title="COO Desk — Fulfillment, Agents, Heartbeats & Storm Ops"
         subtitle="Real-time visibility into scheduled runners, NWS storm triggers, and Ads change-log verdicts."
