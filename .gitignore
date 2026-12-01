@@ -19,3 +19,5 @@ __pycache__/
 .ruff_cache/
 .mutmut-cache
 *.tsbuildinfo
+seed_domains.txt
+.wrangler/

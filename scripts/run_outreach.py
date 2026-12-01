@@ -11,10 +11,14 @@ from typing import Any
 
 import httpx
 
-from agents.common import report_agent_heartbeat
-from agents.harvester import harvest_and_enqueue
-from agents.sequencer_sync import sync_leads
-from agents.treg_enricher import enrich_target
+_REPO_ROOT = str(Path(__file__).resolve().parent.parent)
+if _REPO_ROOT not in sys.path:
+    sys.path.insert(0, _REPO_ROOT)
+
+from agents.common import report_agent_heartbeat  # noqa: E402
+from agents.harvester import harvest_and_enqueue  # noqa: E402
+from agents.sequencer_sync import sync_leads  # noqa: E402
+from agents.treg_enricher import enrich_target  # noqa: E402
 
 
 def load_domains_from_file(path: str | Path) -> list[str]:

@@ -35,19 +35,26 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let sidecar_secret = std::env::var("SIDECAR_SHARED_SECRET").ok();
 
     let s3_endpoint = std::env::var("SUPABASE_S3_ENDPOINT").unwrap_or_default();
-    let storage: Arc<dyn ArtifactStorage> =
-        if !s3_endpoint.is_empty() && !s3_endpoint.contains("project-ref.supabase.co") {
-            Arc::new(SupabaseS3Storage::new(
-                s3_endpoint,
-                std::env::var("SUPABASE_S3_REGION").unwrap_or_else(|_| "us-east-1".to_string()),
-                std::env::var("SUPABASE_S3_BUCKET")
-                    .unwrap_or_else(|_| "signalproof-artifacts".to_string()),
-                std::env::var("SUPABASE_S3_ACCESS_KEY").unwrap_or_default(),
-                std::env::var("SUPABASE_S3_SECRET_KEY").unwrap_or_default(),
-            ))
-        } else {
-            Arc::new(MemoryArtifactStorage::default())
-        };
+    let s3_access_key = std::env::var("SUPABASE_S3_ACCESS_KEY").unwrap_or_default();
+    let s3_secret_key = std::env::var("SUPABASE_S3_SECRET_KEY").unwrap_or_default();
+    let storage: Arc<dyn ArtifactStorage> = if !s3_endpoint.is_empty()
+        && !s3_endpoint.contains("project-ref.supabase.co")
+        && !s3_access_key.is_empty()
+        && !s3_access_key.contains("placeholder")
+        && !s3_secret_key.is_empty()
+        && !s3_secret_key.contains("placeholder")
+    {
+        Arc::new(SupabaseS3Storage::new(
+            s3_endpoint,
+            std::env::var("SUPABASE_S3_REGION").unwrap_or_else(|_| "us-east-1".to_string()),
+            std::env::var("SUPABASE_S3_BUCKET")
+                .unwrap_or_else(|_| "signalproof-artifacts".to_string()),
+            s3_access_key,
+            s3_secret_key,
+        ))
+    } else {
+        Arc::new(MemoryArtifactStorage::default())
+    };
 
     let resend_key = std::env::var("RESEND_API_KEY").unwrap_or_default();
     let mailer: Arc<dyn Mailer> = if !resend_key.is_empty() && resend_key != "re_placeholder" {
