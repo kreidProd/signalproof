@@ -189,12 +189,12 @@ export function MilestonesTimeline() {
   }, [projects]);
 
   return (
-    <div data-testid="milestones-timeline" className="flex-1 overflow-y-auto bg-[#08090A] p-6">
-      <div className="mx-auto max-w-4xl space-y-5">
+    <div data-testid="milestones-timeline" className="flex-1 overflow-y-auto bg-[#08090A] p-6 lg:p-7">
+      <div className="w-full space-y-5">
         <div className="flex items-center justify-between">
           <div>
-            <h1 className="text-[16px] font-semibold text-[#F7F8F8]">2-Week Sprint Milestones</h1>
-            <p className="text-[12px] text-[#8A8F98]">Track sprint velocity, blocked work, and target dates.</p>
+            <h1 className="text-[18px] font-semibold tracking-tight text-[#F7F8F8]">2-Week Sprint Milestones</h1>
+            <p className="mt-0.5 text-[13px] text-[#8A8F98]">Track sprint velocity, blocked work, and target dates.</p>
           </div>
           <button
             type="button"
@@ -206,7 +206,7 @@ export function MilestonesTimeline() {
           </button>
         </div>
 
-        <div className="space-y-3">
+        <div className="space-y-4">
           {milestones.map((ms) => {
             const stats = computeSprintBreakdown(ms, issues);
             const total = Math.max(1, stats.total);
@@ -214,36 +214,36 @@ export function MilestonesTimeline() {
               <div
                 key={ms.id}
                 onClick={() => setActiveNav(`milestone:${ms.id}`)}
-                className="cursor-pointer space-y-3 rounded-lg border border-white/[0.06] bg-[#16171A] p-4 transition-colors hover:border-white/[0.14]"
+                className="cursor-pointer space-y-3.5 rounded-xl border border-white/[0.08] bg-[#13151B] p-5 shadow-[0_2px_8px_rgba(0,0,0,0.4),inset_0_1px_0_rgba(255,255,255,0.05)] transition-colors hover:border-white/[0.16] hover:bg-[#171A22]"
               >
                 <div className="flex items-center justify-between gap-3">
                   <div className="flex items-center gap-2.5">
-                    <ProgressRing pct={stats.pct} size={16} />
-                    <span className="text-[14px] font-semibold text-[#F7F8F8]">{ms.name}</span>
-                    <span className="rounded bg-white/[0.06] px-1.5 py-0.5 text-[11px] text-[#8A8F98]">
+                    <ProgressRing pct={stats.pct} size={18} />
+                    <span className="text-[15px] font-semibold text-[#F7F8F8]">{ms.name}</span>
+                    <span className="rounded-md bg-[#1E223D] px-2.5 py-0.5 text-[11.5px] font-medium text-[#C7D2FE]">
                       {projectNames.get(ms.project_id) ?? 'Project'}
                     </span>
                     {ms.status === 'active' && (
-                      <span className="rounded bg-[#1E223D] px-1.5 py-0.5 text-[10px] font-medium text-[#B8C0FF]">
+                      <span className="rounded-md bg-[#0F2E22] px-2 py-0.5 text-[11px] font-semibold text-[#6EE7B7]">
                         ACTIVE
                       </span>
                     )}
                   </div>
-                  <div className="flex items-center gap-1.5 text-[12px] text-[#8A8F98]">
-                    <Calendar className="h-3.5 w-3.5" />
+                  <div className="flex items-center gap-1.5 text-[12.5px] text-[#9EA3AE]">
+                    <Calendar className="h-4 w-4" />
                     <span>
                       {formatShortDate(ms.start_date)} – {formatShortDate(ms.target_date)}
                     </span>
                   </div>
                 </div>
 
-                <div className="flex h-2 w-full overflow-hidden rounded-full bg-white/[0.06]">
-                  <div style={{ width: `${(stats.done / total) * 100}%` }} className="bg-[#5E6AD2]" />
-                  <div style={{ width: `${(stats.inProgress / total) * 100}%` }} className="bg-[#F2C94C]" />
-                  <div style={{ width: `${(stats.blocked / total) * 100}%` }} className="bg-[#E5484D]" />
+                <div className="flex h-3 w-full overflow-hidden rounded-full bg-[#1D202A]">
+                  <div style={{ width: `${(stats.done / total) * 100}%` }} className="bg-[#6366F1]" />
+                  <div style={{ width: `${(stats.inProgress / total) * 100}%` }} className="bg-[#06B6D4]" />
+                  <div style={{ width: `${(stats.blocked / total) * 100}%` }} className="bg-[#EF4444]" />
                 </div>
 
-                <div className="flex items-center justify-between text-[12px] text-[#8A8F98]">
+                <div className="flex items-center justify-between text-[12.5px] text-[#9EA3AE]">
                   <span>
                     {stats.done}/{stats.total} completed ({stats.pct}%)
                   </span>
