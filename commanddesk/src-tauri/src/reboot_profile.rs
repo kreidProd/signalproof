@@ -1,5 +1,12 @@
+use std::collections::HashMap;
 use std::path::PathBuf;
-use std::process::Command;
+use std::sync::{Mutex, OnceLock};
+use std::time::{Duration, Instant};
+
+type ConnectorTuple = (Value, Value, Value);
+type ConnectorCacheMap = HashMap<String, (Instant, ConnectorTuple)>;
+
+static CONNECTOR_CACHE: OnceLock<Mutex<ConnectorCacheMap>> = OnceLock::new();
 
 use rusqlite::params;
 use serde::{Deserialize, Serialize};
@@ -129,42 +136,78 @@ fn opt_str(v: Option<&Value>, key: &str) -> Option<String> {
         .filter(|s| !s.is_empty())
 }
 
-fn invoke_connectors(
+async fn run_connector_cmd(
+    client_key: &str,
+    customer_id: Option<&str>,
+    ga4_id: Option<&str>,
+    clarity_id: Option<&str>,
+    mode: &str,
+) -> ConnectorTuple {
+    let Some(script) = find_connector_script() else {
+        return fallback_empty_connectors();
+    };
+    let Ok(out) = tokio::process::Command::new("python3")
+        .arg(script)
+        .args([
+            "--client",
+            client_key,
+            "--customer-id",
+            customer_id.unwrap_or(""),
+            "--ga4-id",
+            ga4_id.unwrap_or(""),
+            "--clarity-id",
+            clarity_id.unwrap_or(""),
+            "--mode",
+            mode,
+        ])
+        .output()
+        .await
+    else {
+        return fallback_empty_connectors();
+    };
+    if !out.status.success() {
+        return fallback_empty_connectors();
+    }
+    match serde_json::from_slice::<Value>(&out.stdout) {
+        Ok(parsed) => (
+            parsed.get("ads_detail").cloned().unwrap_or_else(|| json!({})),
+            parsed.get("ga4").cloned().unwrap_or_else(|| json!({})),
+            parsed.get("clarity").cloned().unwrap_or_else(|| json!({})),
+        ),
+        Err(_) => fallback_empty_connectors(),
+    }
+}
+
+async fn invoke_connectors(
     client_key: &str,
     customer_id: Option<&str>,
     ga4_id: Option<&str>,
     clarity_id: Option<&str>,
     live: bool,
-) -> (Value, Value, Value) {
+) -> ConnectorTuple {
     let mode = if live { "live" } else { "fallback" };
-    if let Some(script) = find_connector_script() {
-        if let Ok(out) = Command::new("python3")
-            .arg(script)
-            .args([
-                "--client",
-                client_key,
-                "--customer-id",
-                customer_id.unwrap_or(""),
-                "--ga4-id",
-                ga4_id.unwrap_or(""),
-                "--clarity-id",
-                clarity_id.unwrap_or(""),
-                "--mode",
-                mode,
-            ])
-            .output()
-        {
-            if out.status.success() {
-                if let Ok(parsed) = serde_json::from_slice::<Value>(&out.stdout) {
-                    return (
-                        parsed.get("ads_detail").cloned().unwrap_or_else(|| json!({})),
-                        parsed.get("ga4").cloned().unwrap_or_else(|| json!({})),
-                        parsed.get("clarity").cloned().unwrap_or_else(|| json!({})),
-                    );
+    let cache_key = format!("{client_key}:{mode}");
+    if live {
+        let map = CONNECTOR_CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+        if let Ok(guard) = map.lock() {
+            if let Some((ts, cached)) = guard.get(&cache_key) {
+                if ts.elapsed() <= Duration::from_secs(120) {
+                    return cached.clone();
                 }
             }
         }
     }
+    let result = run_connector_cmd(client_key, customer_id, ga4_id, clarity_id, mode).await;
+    if live {
+        let map = CONNECTOR_CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+        if let Ok(mut guard) = map.lock() {
+            guard.insert(cache_key, (Instant::now(), result.clone()));
+        }
+    }
+    result
+}
+
+fn fallback_empty_connectors() -> (Value, Value, Value) {
     (
         json!({"connected": false, "status_note": "Connector script unavailable", "rsas": [], "keywords": []}),
         json!({"connected": false, "status_note": "GA4 connector unavailable"}),
@@ -452,11 +495,14 @@ pub async fn get_client_profile(db: &AppDatabase, client_key: &str) -> Result<Cl
         .ok_or_else(|| (404, format!("client {client_key} not found")))?;
 
     let is_live = overview.mode == "live";
-    let (raw_client, tasks) = fetch_live_client_and_tasks(client_key, is_live).await;
+    let (raw_tasks, approvals, coo) = tokio::join!(
+        fetch_live_client_and_tasks(client_key, is_live),
+        reboot_ops::get_approvals(db),
+        reboot_ops::get_coo(),
+    );
+    let (raw_client, tasks) = raw_tasks;
 
     let sops = reboot_sop::list_sops(db, &[client_key.to_string()]).map_err(|e| (500, e))?;
-    let approvals = reboot_ops::get_approvals(db).await;
-    let coo = reboot_ops::get_coo().await;
     let completeness = build_completeness(&client, raw_client.as_ref(), &tasks);
     let health_audit = build_health_audit(&client, &completeness);
     let ads_gates: Vec<SopGateItem> = sops.gates.iter().filter(|g| g.client_key == client_key && g.sop_kind == "ads").cloned().collect();
@@ -472,7 +518,8 @@ pub async fn get_client_profile(db: &AppDatabase, client_key: &str) -> Result<Cl
         ga4_id.as_deref(),
         clarity_id.as_deref(),
         is_live,
-    );
+    )
+    .await;
 
     Ok(ClientProfilePayload {
         mode: overview.mode,

@@ -1,6 +1,42 @@
 use std::collections::HashMap;
 use std::path::Path;
-use std::time::Duration;
+use std::sync::{Mutex, OnceLock};
+use std::time::{Duration, Instant};
+
+static REBOOT_CACHE: OnceLock<Mutex<HashMap<String, (Instant, Value)>>> = OnceLock::new();
+
+fn cache_get<T: serde::de::DeserializeOwned>(key: &str, ttl_secs: u64) -> Option<T> {
+    if std::env::var("COMMANDDESK_REBOOT_FORCE_FALLBACK").ok().as_deref() == Some("1") {
+        return None;
+    }
+    let map = REBOOT_CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+    let guard = map.lock().ok()?;
+    let (ts, val) = guard.get(key)?;
+    if ts.elapsed() > Duration::from_secs(ttl_secs) {
+        return None;
+    }
+    serde_json::from_value::<T>(val.clone()).ok()
+}
+
+fn cache_set<T: Serialize>(key: &str, item: &T) {
+    if std::env::var("COMMANDDESK_REBOOT_FORCE_FALLBACK").ok().as_deref() == Some("1") {
+        return;
+    }
+    if let Ok(val) = serde_json::to_value(item) {
+        let map = REBOOT_CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+        if let Ok(mut guard) = map.lock() {
+            guard.insert(key.to_string(), (Instant::now(), val));
+        }
+    }
+}
+
+pub fn invalidate_reboot_cache() {
+    if let Some(map) = REBOOT_CACHE.get() {
+        if let Ok(mut guard) = map.lock() {
+            guard.clear();
+        }
+    }
+}
 
 use chrono::{DateTime, NaiveDate, Utc};
 use rusqlite::params;
@@ -568,6 +604,9 @@ fn fallback_clients() -> Vec<RebootClientRow> {
 }
 
 pub async fn get_overview(db: &AppDatabase) -> RebootOverviewPayload {
+    if let Some(cached) = cache_get::<RebootOverviewPayload>("overview", 60) {
+        return cached;
+    }
     let (mode, clients, pending_approvals, open_incidents, cro) = match load_live_overview(db).await {
         Some(res) => res,
         None => {
@@ -589,8 +628,8 @@ pub async fn get_overview(db: &AppDatabase) -> RebootOverviewPayload {
         _ => None,
     };
 
-    RebootOverviewPayload {
-        mode,
+    let payload = RebootOverviewPayload {
+        mode: mode.clone(),
         synced_at: now_iso(),
         kpis: RebootOverviewKpis {
             active_clients,
@@ -607,7 +646,11 @@ pub async fn get_overview(db: &AppDatabase) -> RebootOverviewPayload {
         },
         clients,
         cro_forecast: cro.monte_carlo,
+    };
+    if mode == "live" {
+        cache_set("overview", &payload);
     }
+    payload
 }
 
 fn sum_opt<I: Iterator<Item = f64>>(iter: I) -> Option<f64> {
@@ -620,41 +663,30 @@ fn sum_opt<I: Iterator<Item = f64>>(iter: I) -> Option<f64> {
     if any { Some((sum * 100.0).round() / 100.0) } else { None }
 }
 
-fn build_funnel_map(funnel_rows: &[Value]) -> HashMap<String, &Value> {
-    let mut f_map = HashMap::new();
-    for f in funnel_rows {
-        if let Some(k) = str_field(f, "client_key") {
-            f_map.insert(k, f);
-        }
-    }
-    f_map
-}
-
 async fn load_live_overview(
     _db: &AppDatabase,
 ) -> Option<(String, Vec<RebootClientRow>, usize, usize, RebootCroPayload)> {
     let cfg = load_supabase_config()?;
     let http = http_client()?;
-    let raw_clients = pg_get(
-        &http,
-        &cfg.ops_url,
-        &cfg.ops_key,
-        "clients?select=client_id,display_name,metro,state,active,goal,crm_type,crm_external_id,storm&order=display_name.asc",
-    )
-    .await?;
-    let funnel_rows = pg_get(&http, &cfg.ops_url, &cfg.ops_key, "funnel_actuals?select=client_key,leads,booked,showed,sold,spend").await.unwrap_or_default();
-    let snaps = pg_get(&http, &cfg.ops_url, &cfg.ops_key, "daily_snapshots?select=client_key,data_date,totals&order=data_date.desc&limit=500").await.unwrap_or_default();
-    let approvals = pg_get(&http, &cfg.ops_url, &cfg.ops_key, "approvals?select=id,status,expires_at&status=eq.pending").await.unwrap_or_default();
-    let heartbeats = pg_get(&http, &cfg.ops_url, &cfg.ops_key, "heartbeats?select=job,alerted_at,last_ok_at").await.unwrap_or_default();
+    let (raw_clients_opt, snaps_opt, approvals_opt, heartbeats_opt, cro) = tokio::join!(
+        pg_get(&http, &cfg.ops_url, &cfg.ops_key, "clients?select=client_id,display_name,metro,state,active,goal,crm_type,crm_external_id,storm&order=display_name.asc"),
+        pg_get(&http, &cfg.ops_url, &cfg.ops_key, "daily_snapshots?select=client_key,data_date,totals&order=data_date.desc&limit=500"),
+        pg_get(&http, &cfg.ops_url, &cfg.ops_key, "approvals?select=id,status,expires_at&status=eq.pending"),
+        pg_get(&http, &cfg.ops_url, &cfg.ops_key, "heartbeats?select=job,alerted_at,last_ok_at"),
+        get_cro(),
+    );
+    let raw_clients = raw_clients_opt?;
+    let snaps = snaps_opt.unwrap_or_default();
+    let approvals = approvals_opt.unwrap_or_default();
+    let heartbeats = heartbeats_opt.unwrap_or_default();
 
-    let f_map = build_funnel_map(&funnel_rows);
+    let f_map = HashMap::new();
     let clients: Vec<RebootClientRow> = raw_clients.iter().filter_map(|r| build_client_row(r, &f_map, &snaps)).collect();
     let pending = approvals
         .iter()
         .filter(|a| map_approval_ui_state("pending", str_field(a, "expires_at").as_deref()) == "Needs Kendall")
         .count();
     let incidents = heartbeats.iter().filter(|h| is_heartbeat_incident(h)).count();
-    let cro = get_cro().await;
     Some(("live".to_string(), clients, pending, incidents, cro))
 }
 
@@ -669,7 +701,11 @@ fn is_heartbeat_incident(h: &Value) -> bool {
 }
 
 pub async fn get_coo() -> RebootCooPayload {
+    if let Some(cached) = cache_get::<RebootCooPayload>("coo", 60) {
+        return cached;
+    }
     if let Some(live) = load_live_coo().await {
+        cache_set("coo", &live);
         return live;
     }
     let ts = now_iso();
@@ -760,10 +796,16 @@ pub async fn get_coo() -> RebootCooPayload {
 async fn load_live_coo() -> Option<RebootCooPayload> {
     let cfg = load_supabase_config()?;
     let http = http_client()?;
-    let agents_raw = pg_get(&http, &cfg.ops_url, &cfg.ops_key, "agents?select=key,name,side,pod,role,mode,model&limit=50").await?;
-    let hb_raw = pg_get(&http, &cfg.ops_url, &cfg.ops_key, "heartbeats?select=job,expected_every,last_run_at,last_ok_at,last_status,alerted_at&limit=50").await.unwrap_or_default();
-    let cl_raw = pg_get(&http, &cfg.ops_url, &cfg.ops_key, "ads_change_log?select=id,client_key,kind,origin,verdict,success_score,effective_date,actor&order=id.desc&limit=30").await.unwrap_or_default();
-    let clients_raw = pg_get(&http, &cfg.ops_url, &cfg.ops_key, "clients?select=client_id,display_name,storm&active=eq.true").await.unwrap_or_default();
+    let (agents_opt, hb_opt, cl_opt, clients_opt) = tokio::join!(
+        pg_get(&http, &cfg.ops_url, &cfg.ops_key, "agents?select=key,name,side,pod,role,mode,model&limit=50"),
+        pg_get(&http, &cfg.ops_url, &cfg.ops_key, "heartbeats?select=job,expected_every,last_run_at,last_ok_at,last_status,alerted_at&limit=50"),
+        pg_get(&http, &cfg.ops_url, &cfg.ops_key, "ads_change_log?select=id,client_key,kind,origin,verdict,success_score,effective_date,actor&order=id.desc&limit=30"),
+        pg_get(&http, &cfg.ops_url, &cfg.ops_key, "clients?select=client_id,display_name,storm&active=eq.true"),
+    );
+    let agents_raw = agents_opt?;
+    let hb_raw = hb_opt.unwrap_or_default();
+    let cl_raw = cl_opt.unwrap_or_default();
+    let clients_raw = clients_opt.unwrap_or_default();
 
     let agents = agents_raw
         .iter()
@@ -885,7 +927,11 @@ fn fallback_cro_payload() -> RebootCroPayload {
 }
 
 pub async fn get_cro() -> RebootCroPayload {
+    if let Some(cached) = cache_get::<RebootCroPayload>("cro", 60) {
+        return cached;
+    }
     if let Some(live) = load_live_cro().await {
+        cache_set("cro", &live);
         return live;
     }
     fallback_cro_payload()
@@ -1045,7 +1091,11 @@ fn fallback_approvals(db: &AppDatabase) -> Vec<RebootApprovalItem> {
 }
 
 pub async fn get_approvals(db: &AppDatabase) -> RebootApprovalsPayload {
+    if let Some(cached) = cache_get::<RebootApprovalsPayload>("approvals", 60) {
+        return cached;
+    }
     if let Some(live) = load_live_approvals().await {
+        cache_set("approvals", &live);
         return live;
     }
     let ts = now_iso();
@@ -1072,21 +1122,12 @@ pub async fn get_approvals(db: &AppDatabase) -> RebootApprovalsPayload {
 async fn load_live_approvals() -> Option<RebootApprovalsPayload> {
     let cfg = load_supabase_config()?;
     let http = http_client()?;
-    let apr_raw = pg_get(
-        &http,
-        &cfg.ops_url,
-        &cfg.ops_key,
-        "approvals?select=id,client_key,kind,action_hash,status,confidence,explanation,predicted_impact,requested_by,decided_by,decided_at,expires_at,decline_reason,action&order=id.desc&limit=50",
-    )
-    .await?;
-    let runs_raw = pg_get(
-        &http,
-        &cfg.ops_url,
-        &cfg.ops_key,
-        "agent_runs?select=id,agent_key,client_key,mode,status,job,created_at,finished_at,result&order=created_at.desc&limit=30",
-    )
-    .await
-    .unwrap_or_default();
+    let (apr_opt, runs_opt) = tokio::join!(
+        pg_get(&http, &cfg.ops_url, &cfg.ops_key, "approvals?select=id,client_key,kind,action_hash,status,confidence,explanation,predicted_impact,requested_by,decided_by,decided_at,expires_at,decline_reason,action&order=id.desc&limit=50"),
+        pg_get(&http, &cfg.ops_url, &cfg.ops_key, "agent_runs?select=id,agent_key,client_key,mode,status,job,created_at,finished_at,result&order=created_at.desc&limit=30"),
+    );
+    let apr_raw = apr_opt?;
+    let runs_raw = runs_opt.unwrap_or_default();
 
     let approvals = apr_raw
         .iter()
@@ -1184,6 +1225,7 @@ pub async fn decide_approval(
             pg_patch(&cfg.ops_url, &cfg.ops_key, &path, &body)
                 .await
                 .map_err(|e| (502, e))?;
+            invalidate_reboot_cache();
             return Ok(DecideApprovalResult {
                 id: approval_id.to_string(),
                 status: new_status.to_string(),

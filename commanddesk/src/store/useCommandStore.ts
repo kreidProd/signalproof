@@ -145,6 +145,7 @@ export interface CommandStoreState {
   rebootLoading: boolean;
   selectedRebootClient: string | null;
   clientProfile: ClientProfilePayload | null;
+  clientProfileCache: Record<string, ClientProfilePayload>;
   clientProfileLoading: boolean;
 
   setWorkspaceSlug: (slug: WorkspaceSlug) => void;
@@ -226,6 +227,7 @@ export const useCommandStore = create<CommandStoreState>((set, get) => ({
   rebootLoading: false,
   selectedRebootClient: null,
   clientProfile: null,
+  clientProfileCache: {},
   clientProfileLoading: false,
 
   setWorkspaceSlug: (slug) => {
@@ -246,10 +248,19 @@ export const useCommandStore = create<CommandStoreState>((set, get) => ({
     }
   },
   loadClientProfile: async (clientKey) => {
-    set({ clientProfileLoading: true });
+    const cached = get().clientProfileCache[clientKey];
+    if (cached) {
+      set({ clientProfile: cached, clientProfileLoading: false });
+    } else {
+      set({ clientProfileLoading: true });
+    }
     try {
       const profile = await api.getRebootClientProfile(clientKey);
-      set({ clientProfile: profile, clientProfileLoading: false });
+      set((state) => ({
+        clientProfile: profile,
+        clientProfileCache: { ...state.clientProfileCache, [clientKey]: profile },
+        clientProfileLoading: false,
+      }));
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Failed to load client profile';
       set({ clientProfileLoading: false, toastMessage: msg });
@@ -258,11 +269,17 @@ export const useCommandStore = create<CommandStoreState>((set, get) => ({
   sendClientChat: async (clientKey, message) => {
     try {
       const chatHistory = await api.sendClientChat(clientKey, message);
-      set((state) => ({
-        clientProfile: state.clientProfile
+      set((state) => {
+        const updated = state.clientProfile
           ? { ...state.clientProfile, chat_history: chatHistory }
-          : null,
-      }));
+          : null;
+        return {
+          clientProfile: updated,
+          clientProfileCache: updated
+            ? { ...state.clientProfileCache, [clientKey]: updated }
+            : state.clientProfileCache,
+        };
+      });
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Chat send failed';
       set({ toastMessage: msg });
