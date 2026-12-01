@@ -29,7 +29,7 @@ MUTATION_RULES: list[tuple[str, str, str]] = [
     ("rel_ge_gt", r">=", ">"),
     ("rel_le_lt", r"<=", "<"),
     ("rel_eq3_ne3", r"===", "!=="),
-    ("rel_eq2_ne2", r"==", "!="),
+    ("rel_eq2_ne2", r"(?<![=!])==(?!=)", "!="),
     ("arith_14_13", r"\b14\b", "13"),
     ("bool_and_or", r"&&", "||"),
     ("bool_true_false", r"\btrue\b", "false"),

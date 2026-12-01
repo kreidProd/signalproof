@@ -3,6 +3,7 @@ import { addDaysIso, computeCompletionPct, formatShortDate } from './milestoneDa
 
 describe('milestoneDates', () => {
   it('adds 14 days in UTC without timezone drift across month and year boundaries', () => {
+    expect(addDaysIso('2026-11-30')).toBe('2026-12-14');
     expect(addDaysIso('2026-11-20', 14)).toBe('2026-12-04');
     expect(addDaysIso('2026-12-25', 14)).toBe('2027-01-08');
     expect(addDaysIso('2024-02-20', 14)).toBe('2024-03-05');
@@ -10,6 +11,7 @@ describe('milestoneDates', () => {
 
   it('returns input unchanged for malformed dates', () => {
     expect(addDaysIso('invalid', 14)).toBe('invalid');
+    expect(addDaysIso('2026-11', 14)).toBe('2026-11');
   });
 
   it('computes clamped completion percentage', () => {
@@ -21,5 +23,6 @@ describe('milestoneDates', () => {
 
   it('formats short UTC dates', () => {
     expect(formatShortDate('2026-11-30')).toBe('Nov 30');
+    expect(formatShortDate('2026-11')).toBe('2026-11');
   });
 });

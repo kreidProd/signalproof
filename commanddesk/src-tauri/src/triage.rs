@@ -188,3 +188,118 @@ fn apply_triage_updates(
         total_updated,
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::models::SaveIssueInput;
+    use crate::repo;
+
+    #[test]
+    fn triage_transitive_blocks_and_related_edges() {
+        let dir = std::env::temp_dir().join(format!("cd_triage_{}", uuid::Uuid::new_v4()));
+        let db = AppDatabase::open_at(&dir.join("test.db")).unwrap();
+
+        let root = repo::save_issue(
+            &db,
+            SaveIssueInput {
+                id: None,
+                identifier: Some("CD-900".into()),
+                project_id: Some("proj-cd".into()),
+                milestone_id: None,
+                parent_id: None,
+                title: Some("Root blocker".into()),
+                description_md: None,
+                state: Some("blocked".into()),
+                priority: Some(1),
+                needs_user_input: Some(false),
+                sort_order: None,
+                labels: None,
+                blocked_by: None,
+                blocks: None,
+            },
+        )
+        .unwrap();
+        let mid = repo::save_issue(
+            &db,
+            SaveIssueInput {
+                id: None,
+                identifier: Some("CD-901".into()),
+                project_id: Some("proj-cd".into()),
+                milestone_id: None,
+                parent_id: None,
+                title: Some("Mid hop".into()),
+                description_md: None,
+                state: Some("todo".into()),
+                priority: Some(1),
+                needs_user_input: Some(false),
+                sort_order: None,
+                labels: None,
+                blocked_by: Some(vec![root.identifier.clone()]),
+                blocks: None,
+            },
+        )
+        .unwrap();
+        let leaf = repo::save_issue(
+            &db,
+            SaveIssueInput {
+                id: None,
+                identifier: Some("CD-902".into()),
+                project_id: Some("proj-cd".into()),
+                milestone_id: None,
+                parent_id: None,
+                title: Some("Leaf hop".into()),
+                description_md: None,
+                state: Some("todo".into()),
+                priority: Some(1),
+                needs_user_input: Some(false),
+                sort_order: None,
+                labels: None,
+                blocked_by: Some(vec![mid.identifier.clone()]),
+                blocks: None,
+            },
+        )
+        .unwrap();
+        let unrelated = repo::save_issue(
+            &db,
+            SaveIssueInput {
+                id: None,
+                identifier: Some("CD-903".into()),
+                project_id: Some("proj-cd".into()),
+                milestone_id: None,
+                parent_id: None,
+                title: Some("Related only".into()),
+                description_md: None,
+                state: Some("todo".into()),
+                priority: Some(1),
+                needs_user_input: Some(false),
+                sort_order: None,
+                labels: None,
+                blocked_by: None,
+                blocks: None,
+            },
+        )
+        .unwrap();
+        // Add 'related' edge from CD-903 to CD-900 and 'blocks' edge from CD-900 to CD-901
+        db.with_conn(|conn| {
+            conn.execute(
+                "INSERT INTO issue_relations (id, issue_id, related_issue_id, relation_type, created_at) VALUES ('rel-t1', ?1, ?2, 'related', '2026-11-30T00:00:00Z')",
+                params![unrelated.id, root.id],
+            )
+            .map_err(|e| e.to_string())?;
+            conn.execute(
+                "INSERT OR IGNORE INTO issue_relations (id, issue_id, related_issue_id, relation_type, created_at) VALUES ('rel-t2', ?1, ?2, 'blocks', '2026-11-30T00:00:00Z')",
+                params![root.id, mid.id],
+            )
+            .map_err(|e| e.to_string())?;
+            Ok(())
+        })
+        .unwrap();
+
+        let res = auto_triage_user_input(&db).unwrap();
+        assert!(res.moved_to_blocked.contains(&mid.identifier));
+        assert!(res.moved_to_blocked.contains(&leaf.identifier));
+        assert!(res.moved_to_in_review.contains(&unrelated.identifier));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

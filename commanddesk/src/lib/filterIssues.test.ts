@@ -45,17 +45,19 @@ const MILESTONES: Milestone[] = [
 describe('filterIssues', () => {
   it('filters by smart views, project, milestone, and query', () => {
     const items = [
-      makeIssue(1, { state: 'blocked', needs_user_input: false }),
-      makeIssue(2, { state: 'in_review', needs_user_input: true, title: 'Auth token refresh' }),
-      makeIssue(3, { state: 'todo', milestone_id: 'ms-1' }),
+      makeIssue(1, { state: 'blocked', needs_user_input: false, labels: ['bug'] }),
+      makeIssue(2, { state: 'in_review', needs_user_input: true, title: 'Auth token refresh', labels: [] }),
+      makeIssue(3, { state: 'todo', milestone_id: 'ms-1', labels: [] }),
     ];
 
     expect(filterIssues(items, 'blocked', '')).toHaveLength(1);
     expect(filterIssues(items, 'needs_input', '')).toHaveLength(1);
     expect(filterIssues(items, 'in_review', '')).toHaveLength(1);
+    expect(filterIssues(items, 'project:proj-1', '')).toHaveLength(1);
     expect(filterIssues(items, 'milestone:ms-1', '')).toHaveLength(1);
     expect(filterIssues(items, 'all', 'auth')).toHaveLength(1);
     expect(filterIssues(items, 'all', 'SIG-1')).toHaveLength(1);
+    expect(filterIssues(items, 'all', 'bug')).toHaveLength(1);
   });
 
   it('filters and groups 1,500 issues under 10ms', () => {
