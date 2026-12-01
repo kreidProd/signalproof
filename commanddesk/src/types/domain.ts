@@ -644,3 +644,35 @@ export interface MlSimulationPayload {
   markets: MarketSimResult[];
   comparisons: ScenarioComparisonRow[];
 }
+
+export interface KeywordProjectionRow {
+  search_term: string;
+  campaign_name: string;
+  market_geo: string;
+  clicks: number;
+  spend_usd: number;
+  crm_leads: number;
+  closed_jobs: number;
+  net_profit_usd: number;
+  projected_30d_spend_usd: number;
+  projected_30d_profit_usd: number;
+  verdict: 'Working' | 'Watch' | 'Wasting' | string;
+}
+
+export interface ChannelTotalityRow {
+  channel: string;
+  leads: number;
+  won_or_completed: number;
+  revenue_usd: number;
+  share_pct: number;
+}
+
+export interface MlKeywordProjectionsPayload {
+  org_id: string;
+  total_terms: number;
+  working_count: number;
+  watch_count: number;
+  wasting_count: number;
+  keywords: KeywordProjectionRow[];
+  channels: ChannelTotalityRow[];
+}

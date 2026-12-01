@@ -196,6 +196,41 @@ pub struct MlSimulationPayload {
     pub comparisons: Vec<ScenarioComparisonRow>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct KeywordProjectionRow {
+    pub search_term: String,
+    pub campaign_name: String,
+    pub market_geo: String,
+    pub clicks: i64,
+    pub spend_usd: f64,
+    pub crm_leads: i64,
+    pub closed_jobs: i64,
+    pub net_profit_usd: f64,
+    pub projected_30d_spend_usd: f64,
+    pub projected_30d_profit_usd: f64,
+    pub verdict: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ChannelTotalityRow {
+    pub channel: String,
+    pub leads: usize,
+    pub won_or_completed: usize,
+    pub revenue_usd: f64,
+    pub share_pct: f64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MlKeywordProjectionsPayload {
+    pub org_id: String,
+    pub total_terms: usize,
+    pub working_count: usize,
+    pub watch_count: usize,
+    pub wasting_count: usize,
+    pub keywords: Vec<KeywordProjectionRow>,
+    pub channels: Vec<ChannelTotalityRow>,
+}
+
 #[derive(Debug, Clone)]
 pub struct MarketBaseline {
     market_geo: String,
@@ -998,6 +1033,135 @@ pub async fn simulate_ml_scenarios(input: SimulateMlInput) -> Result<MlSimulatio
     ))
 }
 
+pub fn classify_keyword_verdict(spend_usd: f64, crm_leads: i64, closed_jobs: i64, net_profit_usd: f64) -> &'static str {
+    if (closed_jobs > 0 && net_profit_usd > spend_usd) || (crm_leads > 0 && spend_usd < 100.0) {
+        return "Working";
+    }
+    if (spend_usd >= 50.0 && closed_jobs == 0 && crm_leads == 0)
+        || (closed_jobs > 0 && net_profit_usd <= 0.0)
+    {
+        return "Wasting";
+    }
+    "Watch"
+}
+
+fn classify_crm_channel(row: &Value) -> &'static str {
+    let src = row.get("source").and_then(Value::as_str).unwrap_or("").to_lowercase();
+    let utm_src = row.get("utm_source").and_then(Value::as_str).unwrap_or("").to_lowercase();
+    let utm_med = row.get("utm_medium").and_then(Value::as_str).unwrap_or("").to_lowercase();
+    if src.contains("google") || utm_src.contains("google") || utm_med == "cpc" || utm_med == "ppc" {
+        return "Google Ads";
+    }
+    if src.contains("seo") || src.contains("organic") || src.contains("gbp") || utm_med == "organic" {
+        return "SEO / Organic / GBP";
+    }
+    "Direct / Referral / Other"
+}
+
+fn build_channel_totality(jobs: &[Value]) -> Vec<ChannelTotalityRow> {
+    let mut map: HashMap<&'static str, (usize, usize, f64)> = HashMap::new();
+    for ch in ["Google Ads", "SEO / Organic / GBP", "Direct / Referral / Other"] {
+        map.insert(ch, (0, 0, 0.0));
+    }
+    for j in jobs {
+        let ch = classify_crm_channel(j);
+        let stage = j.get("stage").and_then(Value::as_str).unwrap_or("").to_lowercase();
+        let won = matches!(stage.as_str(), "paid" | "installed" | "completed" | "contract_signed" | "approved" | "won");
+        let rev = j.get("contract_value").and_then(Value::as_f64).unwrap_or(0.0);
+        if let Some(entry) = map.get_mut(ch) {
+            entry.0 += 1;
+            if won {
+                entry.1 += 1;
+                entry.2 += rev;
+            }
+        }
+    }
+    let total = jobs.len().max(1) as f64;
+    ["Google Ads", "SEO / Organic / GBP", "Direct / Referral / Other"]
+        .into_iter()
+        .map(|ch| {
+            let (leads, won, rev) = map.get(ch).copied().unwrap_or((0, 0, 0.0));
+            ChannelTotalityRow {
+                channel: ch.to_string(),
+                leads,
+                won_or_completed: won,
+                revenue_usd: rev.round(),
+                share_pct: ((leads as f64) * 1000.0 / total).round() / 10.0,
+            }
+        })
+        .collect()
+}
+
+pub async fn get_keyword_projections(org_id: &str) -> MlKeywordProjectionsPayload {
+    let Some(cfg) = load_supabase_config() else {
+        return MlKeywordProjectionsPayload {
+            org_id: org_id.to_string(),
+            total_terms: 0,
+            working_count: 0,
+            watch_count: 0,
+            wasting_count: 0,
+            keywords: Vec::new(),
+            channels: Vec::new(),
+        };
+    };
+    let kw_q = format!(
+        "vw_ads_job_margin_attribution?org_id=eq.{org_id}&order=spend_usd.desc&limit=60"
+    );
+    let kw_rows = pg_get_ops(&cfg.ops_url, &cfg.ops_key, &kw_q).await.unwrap_or_default();
+    let crm_rows = match (&cfg.crm_url, &cfg.crm_key) {
+        (Some(u), Some(k)) => {
+            let j_q = format!(
+                "jobs?company_id=eq.{org_id}&deleted_at=is.null&select=source,utm_source,utm_medium,stage,contract_value"
+            );
+            pg_get_ops(u, k, &j_q).await.unwrap_or_default()
+        }
+        _ => Vec::new(),
+    };
+
+    let mut working_count = 0usize;
+    let mut watch_count = 0usize;
+    let mut wasting_count = 0usize;
+    let keywords: Vec<KeywordProjectionRow> = kw_rows
+        .iter()
+        .map(|r| {
+            let spend = r.get("spend_usd").and_then(Value::as_f64).unwrap_or(0.0);
+            let clicks = r.get("clicks").and_then(Value::as_i64).unwrap_or(0);
+            let leads = r.get("crm_leads").and_then(Value::as_i64).unwrap_or(0);
+            let closed = r.get("closed_jobs").and_then(Value::as_i64).unwrap_or(0);
+            let profit = r.get("total_net_profit_usd").and_then(Value::as_f64).unwrap_or(0.0);
+            let verdict = classify_keyword_verdict(spend, leads, closed, profit);
+            match verdict {
+                "Working" => working_count += 1,
+                "Wasting" => wasting_count += 1,
+                _ => watch_count += 1,
+            }
+            KeywordProjectionRow {
+                search_term: r.get("search_term_norm").and_then(Value::as_str).unwrap_or("").to_string(),
+                campaign_name: r.get("campaign_name").and_then(Value::as_str).unwrap_or("").to_string(),
+                market_geo: r.get("market_geo").and_then(Value::as_str).unwrap_or("").to_string(),
+                clicks,
+                spend_usd: (spend * 100.0).round() / 100.0,
+                crm_leads: leads,
+                closed_jobs: closed,
+                net_profit_usd: profit.round(),
+                projected_30d_spend_usd: spend.round(),
+                projected_30d_profit_usd: profit.round(),
+                verdict: verdict.to_string(),
+            }
+        })
+        .collect();
+
+    MlKeywordProjectionsPayload {
+        org_id: org_id.to_string(),
+        total_terms: keywords.len(),
+        working_count,
+        watch_count,
+        wasting_count,
+        keywords,
+        channels: build_channel_totality(&crm_rows),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1042,5 +1206,13 @@ mod tests {
 
         let all = run_simulation_sync(&baselines, &w, "compare_all", 2_000, 42);
         assert_eq!(all.comparisons.len(), 6);
+    }
+
+    #[test]
+    fn keyword_verdict_classifies_working_watch_wasting() {
+        assert_eq!(classify_keyword_verdict(45.0, 1, 0, 0.0), "Working");
+        assert_eq!(classify_keyword_verdict(200.0, 1, 1, 1500.0), "Working");
+        assert_eq!(classify_keyword_verdict(85.0, 0, 0, 0.0), "Wasting");
+        assert_eq!(classify_keyword_verdict(20.0, 0, 0, 0.0), "Watch");
     }
 }

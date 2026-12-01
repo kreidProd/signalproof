@@ -10,6 +10,7 @@ import type {
   Killswitches,
   Milestone,
   MilestoneStatus,
+  MlKeywordProjectionsPayload,
   MlRunState,
   MlSimulationPayload,
   MlStatusPayload,
@@ -338,6 +339,10 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ org_id: orgId, scenario, weights, trials }),
     });
+  },
+
+  fetchRebootMlKeywords(orgId: string): Promise<MlKeywordProjectionsPayload> {
+    return httpRequest(`/api/reboot/ml/keywords?org_id=${encodeURIComponent(orgId)}`);
   },
 };
 
