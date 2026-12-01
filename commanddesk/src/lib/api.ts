@@ -85,31 +85,36 @@ async function transport<T>(
 
 export const api = {
   bootstrap(): Promise<BootstrapPayload> {
-    return transport('cmd_bootstrap', {}, '/api/bootstrap');
+    return transport('get_bootstrap', {}, '/api/bootstrap');
   },
 
   getIssueDetail(issueId: string): Promise<IssueDetail> {
-    return transport('cmd_get_issue_detail', { issueId }, `/api/issues/${encodeURIComponent(issueId)}`);
+    return transport('get_issue', { id: issueId }, `/api/issues/${encodeURIComponent(issueId)}`);
   },
 
   createIssue(input: CreateIssueInput): Promise<Issue> {
-    return transport('cmd_create_issue', { input }, '/api/issues', {
+    return transport('save_issue', { input }, '/api/issues', {
       method: 'POST',
       body: JSON.stringify(input),
     });
   },
 
   updateIssue(issueId: string, patch: UpdateIssueInput): Promise<Issue> {
-    return transport('cmd_update_issue', { issueId, patch }, `/api/issues/${encodeURIComponent(issueId)}`, {
-      method: 'PATCH',
-      body: JSON.stringify(patch),
-    });
+    return transport(
+      'save_issue',
+      { input: { id: issueId, ...patch } },
+      `/api/issues/${encodeURIComponent(issueId)}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(patch),
+      },
+    );
   },
 
   addComment(issueId: string, bodyMd: string, author = 'kendall'): Promise<Comment> {
     return transport(
-      'cmd_add_comment',
-      { issueId, bodyMd, author },
+      'add_comment',
+      { input: { issue_id: issueId, body_md: bodyMd, author } },
       `/api/issues/${encodeURIComponent(issueId)}/comments`,
       {
         method: 'POST',
@@ -119,7 +124,7 @@ export const api = {
   },
 
   createMilestone(input: CreateMilestoneInput): Promise<Milestone> {
-    return transport('cmd_create_milestone', { input }, '/api/milestones', {
+    return transport('save_milestone', { input }, '/api/milestones', {
       method: 'POST',
       body: JSON.stringify(input),
     });
@@ -127,26 +132,26 @@ export const api = {
 
   updateMilestone(milestoneId: string, patch: UpdateMilestoneInput): Promise<Milestone> {
     return transport(
-      'cmd_update_milestone',
-      { milestoneId, patch },
-      `/api/milestones/${encodeURIComponent(milestoneId)}`,
+      'save_milestone',
+      { input: { id: milestoneId, ...patch } },
+      '/api/milestones',
       {
-        method: 'PATCH',
-        body: JSON.stringify(patch),
+        method: 'POST',
+        body: JSON.stringify({ id: milestoneId, ...patch }),
       },
     );
   },
 
   autoTriage(): Promise<TriageResult> {
-    return transport('cmd_auto_triage', {}, '/api/triage', { method: 'POST' });
+    return transport('auto_triage_user_input', {}, '/api/triage/auto', { method: 'POST' });
   },
 
   getTelemetry(): Promise<TelemetryPayload> {
-    return transport('cmd_get_telemetry', {}, '/api/telemetry');
+    return transport('get_telemetry', {}, '/api/ops/telemetry');
   },
 
   setKillswitches(patch: Partial<Killswitches>): Promise<Killswitches> {
-    return transport('cmd_set_killswitches', { patch }, '/api/killswitches', {
+    return transport('update_killswitches', { input: patch }, '/api/ops/killswitch', {
       method: 'POST',
       body: JSON.stringify(patch),
     });
@@ -157,7 +162,8 @@ export function subscribeEvents(onSync: () => void): () => void {
   if (typeof window === 'undefined' || typeof EventSource === 'undefined') {
     return () => undefined;
   }
-  const es = new EventSource('/api/events');
+  const url = isTauriRuntime() ? 'http://127.0.0.1:4141/api/events' : '/api/events';
+  const es = new EventSource(url);
   const handler = () => onSync();
   es.addEventListener('sync', handler);
   es.onmessage = handler;

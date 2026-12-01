@@ -206,6 +206,27 @@ def assert_mcp_live_push(page: Page, base_url: str) -> float:
     return elapsed_ms
 
 
+def assert_triage_and_command_center(page: Page) -> None:
+    page.locator('[data-testid="btn-auto-triage"]').click()
+    page.wait_for_timeout(300)
+
+    page.locator('[data-testid="nav-command-center"]').click()
+    page.locator('[data-testid="agent-command-center"]').wait_for(state="visible", timeout=5000)
+    page.locator('[data-testid="kpi-strip"]').wait_for(state="visible", timeout=5000)
+
+    badge = page.locator('[data-testid="badge-needs-input"]')
+    before_count = int(badge.inner_text().strip())
+
+    page.locator('[data-testid="killswitch-scanner"]').click()
+    page.wait_for_timeout(250)
+    page.locator('[data-testid="btn-create-blocked-issue-0"]').click()
+    page.wait_for_timeout(400)
+
+    after_count = int(badge.inner_text().strip())
+    if after_count <= before_count:
+        raise AssertionError(f"Expected badge-needs-input to increment from {before_count}, got {after_count}")
+
+
 def run_suite(base_url: str) -> dict[str, Any]:
     errors: list[str] = []
     with sync_playwright() as p:
@@ -221,6 +242,7 @@ def run_suite(base_url: str) -> dict[str, Any]:
         assert_milestone_auto_default(page)
         assert_keyboard_shortcuts(page)
         sse_ms = assert_mcp_live_push(page, base_url)
+        assert_triage_and_command_center(page)
 
         browser.close()
 
