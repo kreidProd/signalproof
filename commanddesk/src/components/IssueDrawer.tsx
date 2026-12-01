@@ -155,10 +155,10 @@ function DrawerProperties({ issue, milestones, labels, onPatch }: DrawerProperti
             type="button"
             data-testid="drawer-needs-input-toggle"
             onClick={() => onPatch({ needs_user_input: !issue.needs_user_input })}
-            className={`h-8 w-full rounded border px-2.5 text-[12px] font-medium transition-colors ${
+            className={`h-9 w-full rounded-lg border px-3 text-[12.5px] font-medium transition-colors ${
               issue.needs_user_input
-                ? 'border-[#5E6AD2] bg-[#5E6AD2]/20 text-[#F7F8F8]'
-                : 'border-white/[0.06] bg-[#101113] text-[#8A8F98] hover:text-[#F7F8F8]'
+                ? 'border-[#5E6AD2] bg-[#1E223D] text-[#F7F8F8]'
+                : 'border-white/[0.08] bg-[#101113] text-[#8A8F98] hover:text-[#F7F8F8]'
             }`}
           >
             {issue.needs_user_input ? 'Needs Input: ON' : 'Needs Input: OFF'}
@@ -176,10 +176,10 @@ function DrawerProperties({ issue, milestones, labels, onPatch }: DrawerProperti
                 key={lbl.id}
                 type="button"
                 onClick={() => toggleLabel(lbl.id)}
-                className={`flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] transition-colors ${
+                className={`flex h-7 items-center gap-1.5 rounded-full border px-3 text-[12px] transition-colors ${
                   active
-                    ? 'border-[#5E6AD2] bg-[#5E6AD2]/20 text-[#F7F8F8]'
-                    : 'border-white/[0.06] bg-[#101113] text-[#8A8F98] hover:text-[#F7F8F8]'
+                    ? 'border-[#5E6AD2] bg-[#1E223D] text-[#F7F8F8]'
+                    : 'border-white/[0.08] bg-[#101113] text-[#8A8F98] hover:text-[#F7F8F8]'
                 }`}
               >
                 <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: lbl.color }} />

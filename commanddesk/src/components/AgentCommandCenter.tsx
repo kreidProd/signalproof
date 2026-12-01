@@ -72,27 +72,27 @@ function KillswitchesCard({
         type="button"
         data-testid="killswitch-scanner"
         onClick={onToggleScanner}
-        className={`flex w-full items-center justify-between rounded border px-3 py-2 text-[12px] font-medium ${
+        className={`flex h-10 w-full items-center justify-between rounded-lg border px-3.5 text-[13px] font-medium transition-colors ${
           scannerPaused
-            ? 'border-[#E5484D]/50 bg-[#E5484D]/15 text-[#F7F8F8]'
-            : 'border-white/[0.06] bg-[#101113] text-[#F7F8F8]'
+            ? 'border-[#E5484D]/50 bg-[#2B161A] text-[#F7F8F8]'
+            : 'border-white/[0.08] bg-[#101113] text-[#F7F8F8] hover:border-white/[0.15]'
         }`}
       >
         <span>Scanner Pipeline</span>
-        <span className="text-[#8A8F98]">{scannerPaused ? 'PAUSED' : 'ACTIVE'}</span>
+        <span className="text-[12px] text-[#9EA3AE]">{scannerPaused ? 'PAUSED' : 'ACTIVE'}</span>
       </button>
       <button
         type="button"
         data-testid="killswitch-outbound"
         onClick={onToggleOutbound}
-        className={`flex w-full items-center justify-between rounded border px-3 py-2 text-[12px] font-medium ${
+        className={`flex h-10 w-full items-center justify-between rounded-lg border px-3.5 text-[13px] font-medium transition-colors ${
           outboundPaused
-            ? 'border-[#E5484D]/50 bg-[#E5484D]/15 text-[#F7F8F8]'
-            : 'border-white/[0.06] bg-[#101113] text-[#F7F8F8]'
+            ? 'border-[#E5484D]/50 bg-[#2B161A] text-[#F7F8F8]'
+            : 'border-white/[0.08] bg-[#101113] text-[#F7F8F8] hover:border-white/[0.15]'
         }`}
       >
         <span>Outbound Sequencer</span>
-        <span className="text-[#8A8F98]">{outboundPaused ? 'PAUSED' : 'ACTIVE'}</span>
+        <span className="text-[12px] text-[#9EA3AE]">{outboundPaused ? 'PAUSED' : 'ACTIVE'}</span>
       </button>
     </div>
   );
@@ -132,7 +132,7 @@ function WatchdogStreamCard({
               type="button"
               data-testid={`btn-create-blocked-issue-${idx}`}
               onClick={() => onCreateBlocked(idx)}
-              className="shrink-0 rounded border border-white/[0.06] bg-[#16171A] px-2 py-1 text-[11px] text-[#F7F8F8] hover:border-[#5E6AD2]"
+              className="cd-btn-secondary !h-8 !px-3 !text-[12px] shrink-0"
             >
               Create Blocked Issue
             </button>

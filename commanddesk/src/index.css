@@ -25,3 +25,47 @@ body,
   line-height: 1.4;
   font-variant-numeric: tabular-nums;
 }
+
+.cd-btn-secondary {
+  height: 36px;
+  padding-left: 14px;
+  padding-right: 14px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  background-color: #16171a;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  color: #f7f8f8;
+  font-size: 13px;
+  font-weight: 500;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.cd-btn-secondary:hover {
+  background-color: #1e2026;
+  border-color: rgba(255, 255, 255, 0.16);
+}
+
+.cd-btn-primary {
+  height: 36px;
+  padding-left: 14px;
+  padding-right: 14px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background-color: #4e59c4;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 1px 2px rgba(0, 0, 0, 0.4);
+  color: #f7f8f8;
+  font-size: 13px;
+  font-weight: 500;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.cd-btn-primary:hover {
+  background-color: #5e6ad2;
+}
+
+.cd-card {
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background-color: #141519;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+}

@@ -154,18 +154,18 @@ export function NewMilestoneModal() {
           </div>
         </div>
 
-        <div className="flex justify-end gap-2 pt-1">
+        <div className="flex justify-end gap-2.5 pt-1">
           <button
             type="button"
             onClick={() => setActiveModal(null)}
-            className="h-8 rounded border border-white/[0.06] px-3 text-[12px] text-[#8A8F98] hover:text-[#F7F8F8]"
+            className="cd-btn-secondary"
           >
             Cancel
           </button>
           <button
             data-testid="milestone-submit-btn"
             type="submit"
-            className="h-8 rounded bg-[#5E6AD2] px-3 text-[12px] font-medium text-[#F7F8F8] hover:bg-[#6C77DC]"
+            className="cd-btn-primary"
           >
             Create Milestone
           </button>
@@ -199,9 +199,9 @@ export function MilestonesTimeline() {
           <button
             type="button"
             onClick={() => setActiveModal('new_milestone')}
-            className="flex h-8 items-center gap-1.5 rounded-md bg-[#4E59C4] px-3 text-[12px] font-medium text-[#F7F8F8] hover:bg-[#5E6AD2]"
+            className="cd-btn-primary flex items-center gap-2"
           >
-            <Plus className="h-3.5 w-3.5" />
+            <Plus className="h-4 w-4" />
             <span>New Milestone</span>
           </button>
         </div>

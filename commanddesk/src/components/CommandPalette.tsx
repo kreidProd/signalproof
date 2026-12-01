@@ -248,18 +248,18 @@ function QuickCreateModal() {
           </select>
         </div>
 
-        <div className="flex justify-end gap-2 pt-1">
+        <div className="flex justify-end gap-2.5 pt-1">
           <button
             type="button"
             onClick={() => setActiveModal(null)}
-            className="h-8 rounded border border-white/[0.06] px-3 text-[12px] text-[#8A8F98] hover:text-[#F7F8F8]"
+            className="cd-btn-secondary"
           >
             Cancel
           </button>
           <button
             data-testid="quick-create-submit-btn"
             type="submit"
-            className="h-8 rounded bg-[#5E6AD2] px-3 text-[12px] font-medium text-[#F7F8F8] hover:bg-[#6C77DC]"
+            className="cd-btn-primary"
           >
             Create Issue
           </button>
