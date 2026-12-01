@@ -113,12 +113,22 @@ function LessonColumn({
   );
 }
 
+const HYBRID_MUTE_KEYS = new Set([
+  'spend_pacing_off',
+  'creative_fatigue',
+  'morning_brief',
+  'onboarding_step_overdue',
+  'signed_paid_launch_clock_started',
+]);
+
 function NotificationRulesTable({
   rules,
   onToggle,
+  onApplyHybrid,
 }: {
   rules: NotificationRule[];
   onToggle: (key: string, next: boolean) => void;
+  onApplyHybrid: () => void;
 }) {
   return (
     <div
@@ -134,9 +144,19 @@ function NotificationRulesTable({
             Keep critical #ops-alerts & #intel active while muting noisy per-client Slack pings.
           </p>
         </div>
-        <span className="font-mono text-[11px] text-[var(--cd-muted)]">
-          {rules.filter((r) => r.enabled).length}/{rules.length} enabled
-        </span>
+        <div className="flex items-center gap-2">
+          <span className="font-mono text-[11px] text-[var(--cd-muted)]">
+            {rules.filter((r) => r.enabled).length}/{rules.length} enabled
+          </span>
+          <button
+            type="button"
+            data-testid="intel-hybrid-preset-btn"
+            onClick={onApplyHybrid}
+            className="rounded-lg border border-[var(--cd-border)] bg-[var(--cd-hover)] px-2.5 py-1 text-[11.5px] font-medium text-[var(--cd-text)] hover:bg-[var(--cd-selected)]"
+          >
+            Apply Hybrid Preset
+          </button>
+        </div>
       </div>
       <div className="mt-3 overflow-x-auto">
         <table className="w-full min-w-[600px] border-collapse text-left text-[12.5px]">
@@ -183,6 +203,8 @@ export function RebootIntelView() {
   const intel = useCommandStore((s) => s.rebootIntel);
   const coo = useCommandStore((s) => s.rebootCoo);
   const toggleRule = useCommandStore((s) => s.toggleNotificationRule);
+  const loadRebootData = useCommandStore((s) => s.loadRebootData);
+  const setRebootTab = useCommandStore((s) => s.setRebootTab);
 
   if (!intel) {
     return (
@@ -193,13 +215,40 @@ export function RebootIntelView() {
   }
 
   const activeRules = intel.notification_rules.filter((r) => r.enabled).length;
+  const applyHybridPreset = () => {
+    for (const r of intel.notification_rules) {
+      const shouldEnable = !HYBRID_MUTE_KEYS.has(r.trigger_key);
+      if (r.enabled !== shouldEnable) {
+        void toggleRule(r.trigger_key, shouldEnable);
+      }
+    }
+  };
 
   return (
     <div className="flex-1 overflow-y-auto p-4 pb-8 md:p-6 space-y-6" data-testid="reboot-intel-view">
       <SectionHeader
         title="Intel & Research — Google Shifts, Working vs Not & Alert Controls"
         subtitle="Portfolio-wide learning, Google Search & AI Mode tracking, and hybrid Slack notification rules."
-        right={<ModePill mode={intel.mode} />}
+        right={
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              data-testid="intel-refresh-btn"
+              onClick={() => void loadRebootData()}
+              className="rounded-lg border border-[var(--cd-border)] bg-[var(--cd-surface)] px-2.5 py-1 text-[12px] font-medium text-[var(--cd-text)] hover:bg-[var(--cd-hover)]"
+            >
+              Refresh
+            </button>
+            <button
+              type="button"
+              onClick={() => setRebootTab('coo')}
+              className="rounded-lg border border-[var(--cd-border)] bg-[var(--cd-surface)] px-2.5 py-1 text-[12px] font-medium text-[var(--cd-text)] hover:bg-[var(--cd-hover)]"
+            >
+              View Incidents ({coo?.open_incidents ?? 0})
+            </button>
+            <ModePill mode={intel.mode} />
+          </div>
+        }
       />
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -209,7 +258,7 @@ export function RebootIntelView() {
           sub="From COO heartbeats"
         />
         <KpiCard label="What's Working" value={String(intel.working_lessons.length)} sub="Verified wins" />
-        <KpiCard label="What's Not Working" value={String(intel.not_working_lessons.length)} sub="Watch / retire" />
+        <KpiCard label="What's Not Working / Guardrails" value={String(intel.not_working_lessons.length)} sub="Watch / avoid" />
         <KpiCard
           label="Active Slack Rules"
           value={`${activeRules}/${intel.notification_rules.length}`}
@@ -217,17 +266,18 @@ export function RebootIntelView() {
         />
       </div>
 
+      <NotificationRulesTable
+        rules={intel.notification_rules}
+        onToggle={(key, next) => void toggleRule(key, next)}
+        onApplyHybrid={applyHybridPreset}
+      />
+
       <GoogleWatchSection jobs={intel.research_jobs} hypotheses={intel.hypotheses} />
 
       <div data-testid="intel-lessons-grid" className="grid gap-4 lg:grid-cols-2">
         <LessonColumn title="What's Working" tone="good" items={intel.working_lessons} />
-        <LessonColumn title="What's Not Working" tone="bad" items={intel.not_working_lessons} />
+        <LessonColumn title="What's Not Working / Guardrails" tone="bad" items={intel.not_working_lessons} />
       </div>
-
-      <NotificationRulesTable
-        rules={intel.notification_rules}
-        onToggle={(key, next) => void toggleRule(key, next)}
-      />
     </div>
   );
 }

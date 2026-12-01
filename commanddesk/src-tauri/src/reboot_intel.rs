@@ -100,11 +100,31 @@ fn cache_set(payload: &RebootIntelPayload) {
     }
 }
 
-pub fn is_not_working_outcome(outcome: &str) -> bool {
-    let lower = outcome.to_lowercase();
-    ["negative", "fail", "wasted", "drop", "not"]
+pub fn is_not_working_lesson(outcome: &str, lesson: &str) -> bool {
+    let lower_out = outcome.to_lowercase();
+    if ["negative", "fail", "wasted", "drop", "not"]
         .iter()
-        .any(|needle| lower.contains(needle))
+        .any(|needle| lower_out.contains(needle))
+    {
+        return true;
+    }
+    let lower_lesson = lesson.to_lowercase();
+    [
+        "stays off",
+        "forces poor",
+        "does not",
+        "never ",
+        "no max cpc",
+        "avoid",
+        "master negative",
+        "wasted",
+        "lose clicks",
+        "loses",
+        "broken",
+        "pitfall",
+    ]
+    .iter()
+    .any(|needle| lower_lesson.contains(needle))
 }
 
 fn str_field(row: &Value, key: &str) -> String {
@@ -126,16 +146,18 @@ fn parse_lessons(rows: Vec<Value>) -> (Vec<IntelLesson>, Vec<IntelLesson>) {
     let mut not_working = Vec::new();
     for row in rows {
         let outcome = str_field(&row, "outcome");
+        let lesson = str_field(&row, "lesson");
+        let not_working_flag = is_not_working_lesson(&outcome, &lesson);
         let item = IntelLesson {
             id: str_field(&row, "id"),
             client_key: str_field(&row, "client_key"),
             scope: str_field(&row, "scope"),
-            lesson: str_field(&row, "lesson"),
+            lesson,
             decision_it_changes: str_field(&row, "decision_it_changes"),
-            outcome: outcome.clone(),
+            outcome,
             created_at: str_field(&row, "created_at"),
         };
-        if is_not_working_outcome(&outcome) {
+        if not_working_flag {
             not_working.push(item);
         } else {
             working.push(item);
@@ -403,11 +425,12 @@ mod tests {
 
     #[test]
     fn outcome_classifier_separates_working_and_not_working() {
-        assert!(!is_not_working_outcome("positive"));
-        assert!(!is_not_working_outcome("worked"));
-        assert!(is_not_working_outcome("negative"));
-        assert!(is_not_working_outcome("wasted_spend"));
-        assert!(is_not_working_outcome("failed_test"));
+        assert!(!is_not_working_lesson("positive", "Exact match boosted conversions"));
+        assert!(!is_not_working_lesson("worked", "Pinned H1 lifted CTR"));
+        assert!(is_not_working_lesson("negative", "Any text"));
+        assert!(is_not_working_lesson("wasted_spend", "Any text"));
+        assert!(is_not_working_lesson("", "Triple-pinning RSAs forces Poor/Average Ad Strength"));
+        assert!(is_not_working_lesson("", "Google Auto-Apply stays OFF everywhere"));
     }
 
     #[tokio::test]
