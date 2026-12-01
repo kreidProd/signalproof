@@ -10,6 +10,7 @@ import { MilestonesTimeline, NewMilestoneModal } from './components/MilestonesTi
 import { Sidebar } from './components/Sidebar';
 import { TopBar } from './components/TopBar';
 import { RebootApprovalsView } from './components/reboot/RebootApprovalsView';
+import { PersistentOpsChat } from './components/reboot/PersistentOpsChat';
 import { RebootClientProfile } from './components/reboot/RebootClientProfile';
 import { RebootCooDesk } from './components/reboot/RebootCooDesk';
 import { RebootCroDesk } from './components/reboot/RebootCroDesk';
@@ -324,9 +325,10 @@ export function App() {
 
       <CommandPalette />
       <NewMilestoneModal />
+      {activeWorkspaceSlug === 'reboot-ops' && <PersistentOpsChat />}
 
       {toastMessage && (
-        <div className="cd-card fixed bottom-4 right-4 z-50 px-3.5 py-2.5 text-[12.5px] font-medium text-[var(--cd-text)] shadow-xl">
+        <div className="cd-card fixed bottom-18 right-4 z-50 px-3.5 py-2.5 text-[12.5px] font-medium text-[var(--cd-text)] shadow-xl">
           {toastMessage}
         </div>
       )}

@@ -158,7 +158,7 @@ function MlLiveRunPanel({
                   setConfirmApply(false);
                   onStart('full');
                 }}
-                className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[var(--cd-text)] px-3 text-[12px] font-semibold text-[var(--cd-bg)] hover:opacity-90"
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[var(--cd-text)] px-3 text-[12px] font-semibold text-[var(--cd-surface)] hover:opacity-90"
               >
                 <Play className="h-3.5 w-3.5" />
                 Run Full Pipeline (Colab)
@@ -263,7 +263,7 @@ function MlWeightTunerCard({
           type="button"
           disabled={!dirty || saving}
           onClick={onSave}
-          className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[var(--cd-text)] px-3 text-[12px] font-semibold text-[var(--cd-bg)] hover:opacity-90 disabled:opacity-40"
+          className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[var(--cd-text)] px-3 text-[12px] font-semibold text-[var(--cd-surface)] hover:opacity-90 disabled:opacity-40"
         >
           <Save className="h-3.5 w-3.5" />
           {saving ? 'Saving...' : dirty ? 'Save Weights' : 'Saved'}
@@ -471,7 +471,7 @@ function MlSimulationLab({
             type="button"
             disabled={running}
             onClick={() => onRunOne(scenario)}
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[var(--cd-text)] px-3 text-[12px] font-semibold text-[var(--cd-bg)] hover:opacity-90 disabled:opacity-45"
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[var(--cd-text)] px-3 text-[12px] font-semibold text-[var(--cd-surface)] hover:opacity-90 disabled:opacity-45"
           >
             <Play className="h-3.5 w-3.5" />
             {running ? 'Simulating...' : 'Run 10k Monte Carlo'}
@@ -500,7 +500,7 @@ function MlSimulationLab({
               }}
               className={`h-7 rounded-full px-3 text-[11.5px] font-medium transition-colors ${
                 active
-                  ? 'bg-[var(--cd-text)] text-[var(--cd-bg)]'
+                  ? 'bg-[var(--cd-text)] text-[var(--cd-surface)]'
                   : 'border border-[var(--cd-border)] bg-[var(--cd-bg)] text-[var(--cd-muted)] hover:text-[var(--cd-text)]'
               }`}
             >
@@ -744,7 +744,7 @@ function MlKeywordProjectionsPanel({ data }: { data: MlKeywordProjectionsPayload
                 onClick={() => setFilter(tab)}
                 className={`h-7 rounded-full px-3 text-[11.5px] font-medium ${
                   filter === tab
-                    ? 'bg-[var(--cd-text)] text-[var(--cd-bg)]'
+                    ? 'bg-[var(--cd-text)] text-[var(--cd-surface)]'
                     : 'border border-[var(--cd-border)] bg-[var(--cd-bg)] text-[var(--cd-muted)] hover:text-[var(--cd-text)]'
                 }`}
               >
