@@ -13,6 +13,7 @@ import { RebootApprovalsView } from './components/reboot/RebootApprovalsView';
 import { RebootClientProfile } from './components/reboot/RebootClientProfile';
 import { RebootCooDesk } from './components/reboot/RebootCooDesk';
 import { RebootCroDesk } from './components/reboot/RebootCroDesk';
+import { RebootIntelView } from './components/reboot/RebootIntelView';
 import { RebootMlOptimizerView } from './components/reboot/RebootMlOptimizerView';
 import { RebootOverview } from './components/reboot/RebootOverview';
 import { RebootSopView } from './components/reboot/RebootSopView';
@@ -29,6 +30,7 @@ const MOBILE_REBOOT_TABS: { id: RebootTab; label: string }[] = [
   { id: 'seo_sop', label: 'SEO SOP' },
   { id: 'coo', label: 'COO' },
   { id: 'cro', label: 'CRO' },
+  { id: 'intel', label: 'Intel' },
   { id: 'approvals', label: 'Approvals' },
 ];
 
@@ -77,6 +79,8 @@ function renderRebootTab(tab: RebootTab) {
       return <RebootCooDesk />;
     case 'cro':
       return <RebootCroDesk />;
+    case 'intel':
+      return <RebootIntelView />;
     case 'ml_optimizer':
       return <RebootMlOptimizerView />;
     case 'approvals':

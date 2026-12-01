@@ -7,6 +7,7 @@ pub mod import;
 pub mod mcp;
 pub mod models;
 pub mod monte_carlo;
+pub mod reboot_intel;
 pub mod reboot_ml;
 pub mod reboot_ops;
 pub mod reboot_profile;

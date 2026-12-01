@@ -15,6 +15,8 @@ import type {
   MlSimulationPayload,
   MlStatusPayload,
   MlWeights,
+  RebootIntelPayload,
+  NotificationRule,
   RebootApprovalsPayload,
   RebootCooPayload,
   RebootCroPayload,
@@ -269,6 +271,17 @@ export const api = {
 
   getRebootCro(): Promise<RebootCroPayload> {
     return httpRequest('/api/reboot/cro');
+  },
+
+  getRebootIntel(): Promise<RebootIntelPayload> {
+    return httpRequest('/api/reboot/intel');
+  },
+
+  toggleNotificationRule(triggerKey: string, enabled: boolean): Promise<NotificationRule> {
+    return httpRequest(`/api/reboot/notification-rules/${encodeURIComponent(triggerKey)}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ enabled }),
+    });
   },
 
   getRebootApprovals(): Promise<RebootApprovalsPayload> {

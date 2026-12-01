@@ -8,7 +8,7 @@ use axum::http::{header, HeaderValue, Method, StatusCode};
 use axum::middleware::{self, Next};
 use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post};
+use axum::routing::{get, patch, post};
 use axum::{Json, Router};
 use futures_util::stream::Stream;
 use serde::Deserialize;
@@ -26,6 +26,7 @@ use crate::models::{
     AddCommentInput, KillswitchInput, LogAgentRunInput, SaveIssueInput, SaveMilestoneInput,
     SaveProjectInput,
 };
+use crate::reboot_intel;
 use crate::reboot_ml::{self, ApplyMlReportInput, SaveMlWeightsInput, SimulateMlInput, StartMlRunInput};
 use crate::reboot_ops::{self, DecideApprovalInput};
 use crate::reboot_profile::{self, SendChatInput};
@@ -126,6 +127,11 @@ pub fn build_router_with_state(state: AppState) -> Router {
         .route("/api/reboot/sops/capture-checkpoint", post(reboot_sop_capture_handler))
         .route("/api/reboot/coo", get(reboot_coo_handler))
         .route("/api/reboot/cro", get(reboot_cro_handler))
+        .route("/api/reboot/intel", get(reboot_intel_handler))
+        .route(
+            "/api/reboot/notification-rules/:trigger_key",
+            patch(reboot_toggle_notification_rule_handler),
+        )
         .route("/api/reboot/approvals", get(reboot_approvals_handler))
         .route("/api/reboot/approvals/:id/decide", post(reboot_approval_decide_handler))
         .route("/api/reboot/monte-carlo", get(reboot_monte_carlo_handler))
@@ -534,6 +540,30 @@ async fn reboot_coo_handler() -> Response {
 
 async fn reboot_cro_handler() -> Response {
     Json(reboot_ops::get_cro().await).into_response()
+}
+
+#[derive(Debug, Deserialize)]
+struct ToggleRuleInput {
+    enabled: bool,
+}
+
+async fn reboot_intel_handler() -> Response {
+    Json(reboot_intel::get_intel().await).into_response()
+}
+
+async fn reboot_toggle_notification_rule_handler(
+    State(state): State<AppState>,
+    Path(trigger_key): Path<String>,
+    Json(input): Json<ToggleRuleInput>,
+) -> Response {
+    match reboot_intel::toggle_notification_rule(&trigger_key, input.enabled).await {
+        Ok(rule) => {
+            reboot_intel::invalidate_intel_cache();
+            notify_sync(&state.tx);
+            Json(rule).into_response()
+        }
+        Err((code, msg)) => status_err(code.as_u16(), msg),
+    }
 }
 
 async fn reboot_approvals_handler(State(state): State<AppState>) -> Response {

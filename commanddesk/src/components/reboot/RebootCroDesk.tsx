@@ -83,6 +83,58 @@ function CroClientConversionTable() {
   );
 }
 
+function CroIntelWatchCard() {
+  const intel = useCommandStore((s) => s.rebootIntel);
+  const setTab = useCommandStore((s) => s.setRebootTab);
+  const jobs = (intel?.research_jobs ?? []).slice(0, 2);
+  const win = intel?.working_lessons[0];
+  const watch = intel?.not_working_lessons[0];
+
+  return (
+    <div
+      data-testid="cro-intel-watch"
+      className="rounded-xl border border-[var(--cd-border)] bg-[var(--cd-surface)] p-4 space-y-3"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 className="text-[13.5px] font-semibold text-[var(--cd-text)]">
+            Google & Market Intel Feed
+          </h2>
+          <p className="text-[11.5px] text-[var(--cd-muted)]">
+            Latest Google Search / Ads shifts & portfolio learnings powering CRO decisions.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => setTab('intel')}
+          className="rounded-lg border border-[var(--cd-border)] px-2.5 py-1 text-[12px] font-medium text-[var(--cd-text)] hover:bg-[var(--cd-hover)]"
+        >
+          Open Intel & Research
+        </button>
+      </div>
+      <div className="grid gap-3 md:grid-cols-3 text-[12px]">
+        <div className="rounded-lg border border-[var(--cd-border)] p-3">
+          <div className="text-[11px] font-semibold text-[var(--cd-muted)]">Google / Platform Watch</div>
+          {jobs.map((j) => (
+            <div key={j.id} className="mt-1.5 text-[var(--cd-text)]">
+              <span className="font-mono text-[11px] text-[var(--cd-muted)]">{j.kind}: </span>
+              {j.gaps || j.status}
+            </div>
+          ))}
+        </div>
+        <div className="rounded-lg border border-[var(--cd-border)] p-3">
+          <div className="text-[11px] font-semibold text-emerald-500">Working</div>
+          <div className="mt-1.5 text-[var(--cd-text)]">{win ? win.lesson : 'No verified wins yet'}</div>
+        </div>
+        <div className="rounded-lg border border-[var(--cd-border)] p-3">
+          <div className="text-[11px] font-semibold text-red-500">Not Working / Watch</div>
+          <div className="mt-1.5 text-[var(--cd-text)]">{watch ? watch.lesson : 'None flagged'}</div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function RebootCroDesk() {
   const cro = useCommandStore((s) => s.rebootCro);
 
@@ -165,6 +217,8 @@ export function RebootCroDesk() {
       </div>
 
       <CroClientConversionTable />
+
+      <CroIntelWatchCard />
     </div>
   );
 }

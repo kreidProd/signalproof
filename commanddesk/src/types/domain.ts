@@ -163,8 +163,58 @@ export type RebootTab =
   | 'seo_sop'
   | 'coo'
   | 'cro'
+  | 'intel'
   | 'ml_optimizer'
   | 'approvals';
+
+export interface IntelLesson {
+  id: string;
+  client_key: string;
+  scope: string;
+  lesson: string;
+  decision_it_changes: string;
+  outcome: string;
+  created_at: string;
+}
+
+export interface IntelResearchJob {
+  id: string;
+  client_key: string;
+  kind: string;
+  status: string;
+  due_at: string;
+  gaps: string;
+  created_at: string;
+}
+
+export interface IntelHypothesis {
+  id: string;
+  client_key: string;
+  niche: string;
+  statement: string;
+  caveat: string;
+  strength: string;
+  status: string;
+  observed_at: string;
+}
+
+export interface NotificationRule {
+  trigger_key: string;
+  seat: string;
+  name: string;
+  level: string;
+  frequency: string;
+  enabled: boolean;
+}
+
+export interface RebootIntelPayload {
+  mode: 'live' | 'local_fallback' | string;
+  working_lessons: IntelLesson[];
+  not_working_lessons: IntelLesson[];
+  research_jobs: IntelResearchJob[];
+  hypotheses: IntelHypothesis[];
+  notification_rules: NotificationRule[];
+}
 
 export interface RooferMonteCarlo {
   client_key: string;

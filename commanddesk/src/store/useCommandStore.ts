@@ -17,6 +17,7 @@ import type {
   Label,
   Milestone,
   Project,
+  RebootIntelPayload,
   RebootApprovalsPayload,
   RebootCooPayload,
   RebootCroPayload,
@@ -147,6 +148,7 @@ export interface CommandStoreState {
   rebootSops: RebootSopsPayload | null;
   rebootCoo: RebootCooPayload | null;
   rebootCro: RebootCroPayload | null;
+  rebootIntel: RebootIntelPayload | null;
   rebootApprovals: RebootApprovalsPayload | null;
   rebootLoading: boolean;
   selectedRebootClient: string | null;
@@ -158,6 +160,7 @@ export interface CommandStoreState {
   setRebootTab: (tab: RebootTab) => void;
   selectRebootClient: (clientKey: string, tab?: RebootTab) => void;
   loadRebootData: () => Promise<void>;
+  toggleNotificationRule: (triggerKey: string, enabled: boolean) => Promise<void>;
   loadClientProfile: (clientKey: string) => Promise<void>;
   sendClientChat: (clientKey: string, message: string) => Promise<void>;
   runSopReadonly: (clientKey: string, sopKind: 'ads' | 'seo', stageKey: string) => Promise<void>;
@@ -240,6 +243,7 @@ export const useCommandStore = create<CommandStoreState>((set, get) => ({
   rebootSops: null,
   rebootCoo: null,
   rebootCro: null,
+  rebootIntel: null,
   rebootApprovals: null,
   rebootLoading: false,
   selectedRebootClient: null,
@@ -305,11 +309,12 @@ export const useCommandStore = create<CommandStoreState>((set, get) => ({
   loadRebootData: async () => {
     set({ rebootLoading: true });
     try {
-      const [overview, sops, coo, cro, approvals] = await Promise.all([
+      const [overview, sops, coo, cro, intel, approvals] = await Promise.all([
         api.getRebootOverview(),
         api.getRebootSops(),
         api.getRebootCoo(),
         api.getRebootCro(),
+        api.getRebootIntel(),
         api.getRebootApprovals(),
       ]);
       set({
@@ -317,12 +322,31 @@ export const useCommandStore = create<CommandStoreState>((set, get) => ({
         rebootSops: sops,
         rebootCoo: coo,
         rebootCro: cro,
+        rebootIntel: intel,
         rebootApprovals: approvals,
         rebootLoading: false,
       });
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Failed to load Reboot Ops';
       set({ rebootLoading: false, toastMessage: msg });
+    }
+  },
+  toggleNotificationRule: async (triggerKey, enabled) => {
+    try {
+      const updated = await api.toggleNotificationRule(triggerKey, enabled);
+      set((state) => {
+        if (!state.rebootIntel) return { toastMessage: `${updated.name}: ${enabled ? 'Enabled' : 'Muted'}` };
+        const rules = state.rebootIntel.notification_rules.map((r) =>
+          r.trigger_key === triggerKey ? updated : r,
+        );
+        return {
+          rebootIntel: { ...state.rebootIntel, notification_rules: rules },
+          toastMessage: `${updated.name}: ${enabled ? 'Enabled' : 'Muted'}`,
+        };
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Failed to update rule';
+      set({ toastMessage: msg });
     }
   },
   runSopReadonly: async (clientKey, sopKind, stageKey) => {
