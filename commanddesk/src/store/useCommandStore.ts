@@ -201,6 +201,12 @@ export interface CommandStoreState {
   toggleKillswitch: (patch: Partial<Killswitches>) => Promise<void>;
 }
 
+async function refreshCoupledState(get: () => CommandStoreState): Promise<void> {
+  await get().loadRebootData();
+  const activeId = get().clientProfile?.client.client_id ?? get().selectedRebootClient;
+  if (activeId) void get().loadClientProfile(activeId);
+}
+
 export const useCommandStore = create<CommandStoreState>((set, get) => ({
   workspace: null,
   projects: [],
@@ -322,8 +328,8 @@ export const useCommandStore = create<CommandStoreState>((set, get) => ({
   runSopReadonly: async (clientKey, sopKind, stageKey) => {
     try {
       await api.runSopReadonly({ client_key: clientKey, sop_kind: sopKind, stage_key: stageKey });
-      const sops = await api.getRebootSops();
-      set({ rebootSops: sops, toastMessage: `Read-only check ready at gate (${stageKey})` });
+      await refreshCoupledState(get);
+      set({ toastMessage: `Read-only check ready at gate (${stageKey})` });
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'SOP read-only run failed';
       set({ toastMessage: msg });
@@ -332,9 +338,8 @@ export const useCommandStore = create<CommandStoreState>((set, get) => ({
   decideSopGate: async (clientKey, sopKind, stageKey, verdict) => {
     try {
       await api.decideSopGate({ client_key: clientKey, sop_kind: sopKind, stage_key: stageKey, verdict });
-      const sops = await api.getRebootSops();
+      await refreshCoupledState(get);
       set({
-        rebootSops: sops,
         toastMessage: verdict === 'approve' ? `Approved gate ${stageKey}` : `Held gate ${stageKey}`,
       });
     } catch (err) {
@@ -349,8 +354,8 @@ export const useCommandStore = create<CommandStoreState>((set, get) => ({
         sop_kind: sopKind,
         checkpoint_key: checkpointKey,
       });
-      const sops = await api.getRebootSops();
-      set({ rebootSops: sops, toastMessage: `Captured ${checkpointKey} snapshot` });
+      await refreshCoupledState(get);
+      set({ toastMessage: `Captured ${checkpointKey} snapshot` });
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Checkpoint capture failed';
       set({ toastMessage: msg });
@@ -359,10 +364,8 @@ export const useCommandStore = create<CommandStoreState>((set, get) => ({
   decideRebootApproval: async (approvalId, actionHash, verdict, reason) => {
     try {
       await api.decideRebootApproval(approvalId, { action_hash: actionHash, verdict, reason });
-      const [approvals, overview] = await Promise.all([api.getRebootApprovals(), api.getRebootOverview()]);
+      await refreshCoupledState(get);
       set({
-        rebootApprovals: approvals,
-        rebootOverview: overview,
         toastMessage: verdict === 'approve' ? 'Approval recorded' : 'Proposal declined',
       });
     } catch (err) {

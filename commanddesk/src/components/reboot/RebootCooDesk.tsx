@@ -1,5 +1,104 @@
 import { useCommandStore } from '../../store/useCommandStore';
-import { KpiCard, ModePill, SectionHeader } from './RebootPrimitives';
+import { HealthPill, KpiCard, ModePill, SectionHeader } from './RebootPrimitives';
+import { summarizeClientSop } from './sopCoupling';
+
+function CooDeliveryMatrix() {
+  const overview = useCommandStore((s) => s.rebootOverview);
+  const sops = useCommandStore((s) => s.rebootSops);
+  const approvals = useCommandStore((s) => s.rebootApprovals);
+  const selectClient = useCommandStore((s) => s.selectRebootClient);
+  const clients = overview?.clients ?? [];
+
+  return (
+    <div
+      data-testid="coo-delivery-matrix"
+      className="rounded-xl border border-[var(--cd-border)] bg-[var(--cd-surface)] p-4"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 className="text-[13.5px] font-semibold text-[var(--cd-text)]">
+            Fulfillment & SOP Matrix
+          </h2>
+          <p className="text-[11.5px] text-[var(--cd-muted)]">
+            Live coupling across Google Ads SOP, SEO/GEO SOP, checkpoints, and pending approvals.
+          </p>
+        </div>
+        <span className="font-mono text-[11px] text-[var(--cd-muted)]">
+          {clients.length} client(s)
+        </span>
+      </div>
+      <div className="mt-3 overflow-x-auto">
+        <table className="w-full min-w-[640px] border-collapse text-left text-[12.5px]">
+          <thead>
+            <tr className="border-b border-[var(--cd-border)] text-[11.5px] text-[var(--cd-muted)]">
+              <th className="py-2 pr-3">Client</th>
+              <th className="py-2 pr-3">Google Ads SOP</th>
+              <th className="py-2 pr-3">SEO / GEO SOP</th>
+              <th className="py-2 pr-3">Checkpoints</th>
+              <th className="py-2 pr-3">Pending</th>
+              <th className="py-2">Pace Health</th>
+            </tr>
+          </thead>
+          <tbody>
+            {clients.map((c) => {
+              const summary = summarizeClientSop(c.client_id, sops, approvals);
+              return (
+                <tr key={c.client_id} className="h-11 border-b border-[var(--cd-border)] last:border-b-0">
+                  <td className="py-2 pr-3">
+                    <button
+                      type="button"
+                      onClick={() => selectClient(c.client_id, 'client_profile')}
+                      className="font-medium text-[var(--cd-text)] hover:underline text-left"
+                    >
+                      {c.display_name}
+                    </button>
+                  </td>
+                  <td className="py-2 pr-3 font-mono tabular-nums">
+                    <button
+                      type="button"
+                      onClick={() => selectClient(c.client_id, 'ads_sop')}
+                      className="rounded px-1.5 py-0.5 hover:bg-[var(--cd-hover)]"
+                    >
+                      {summary.adsDone}/{summary.adsTotal}
+                    </button>
+                  </td>
+                  <td className="py-2 pr-3 font-mono tabular-nums">
+                    <button
+                      type="button"
+                      onClick={() => selectClient(c.client_id, 'seo_sop')}
+                      className="rounded px-1.5 py-0.5 hover:bg-[var(--cd-hover)]"
+                    >
+                      {summary.seoDone}/{summary.seoTotal}
+                    </button>
+                  </td>
+                  <td className="py-2 pr-3 font-mono tabular-nums text-[var(--cd-muted)]">
+                    {summary.checkpointsDone}/{summary.checkpointsTotal}
+                  </td>
+                  <td className="py-2 pr-3 font-mono tabular-nums">
+                    <span
+                      className="rounded px-1.5 py-0.5 text-[11px] font-semibold"
+                      style={{
+                        backgroundColor:
+                          summary.pendingApprovals > 0 ? 'var(--cd-amber-bg)' : 'var(--cd-hover)',
+                        color:
+                          summary.pendingApprovals > 0 ? 'var(--cd-amber-fg)' : 'var(--cd-muted)',
+                      }}
+                    >
+                      {summary.pendingApprovals}
+                    </span>
+                  </td>
+                  <td className="py-2">
+                    <HealthPill health={c.health} />
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
 
 export function RebootCooDesk() {
   const coo = useCommandStore((s) => s.rebootCoo);
@@ -34,6 +133,8 @@ export function RebootCooDesk() {
         />
         <KpiCard label="Change Log" value={String(coo.change_log.length)} sub="Recent tracked bets" />
       </div>
+
+      <CooDeliveryMatrix />
 
       <div className="grid gap-4 lg:grid-cols-2">
         <div className="rounded-xl border border-[var(--cd-border)] bg-[var(--cd-surface)] p-4">

@@ -1,5 +1,87 @@
 import { useCommandStore } from '../../store/useCommandStore';
-import { formatPct, formatUsd, KpiCard, ModePill, SectionHeader } from './RebootPrimitives';
+import { formatCount, formatPct, formatUsd, KpiCard, ModePill, SectionHeader } from './RebootPrimitives';
+import { summarizeClientSop } from './sopCoupling';
+
+function CroClientConversionTable() {
+  const overview = useCommandStore((s) => s.rebootOverview);
+  const sops = useCommandStore((s) => s.rebootSops);
+  const approvals = useCommandStore((s) => s.rebootApprovals);
+  const selectClient = useCommandStore((s) => s.selectRebootClient);
+  const clients = (overview?.clients ?? []).filter((c) => c.active);
+
+  return (
+    <div
+      data-testid="cro-client-conversion"
+      className="rounded-xl border border-[var(--cd-border)] bg-[var(--cd-surface)] p-4"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 className="text-[13.5px] font-semibold text-[var(--cd-text)]">
+            Client Conversion & Retention Health
+          </h2>
+          <p className="text-[11.5px] text-[var(--cd-muted)]">
+            Active client unit economics paired with Ads & SEO/GEO SOP delivery progress.
+          </p>
+        </div>
+        <span className="font-mono text-[11px] text-[var(--cd-muted)]">
+          {clients.length} active
+        </span>
+      </div>
+      <div className="mt-3 overflow-x-auto">
+        <table className="w-full min-w-[720px] border-collapse text-left text-[12.5px]">
+          <thead>
+            <tr className="border-b border-[var(--cd-border)] text-[11.5px] text-[var(--cd-muted)]">
+              <th className="py-2 pr-3">Client</th>
+              <th className="py-2 pr-3">Spend</th>
+              <th className="py-2 pr-3">Leads</th>
+              <th className="py-2 pr-3">Insp / Goal</th>
+              <th className="py-2 pr-3">Signed</th>
+              <th className="py-2 pr-3">CPI</th>
+              <th className="py-2 pr-3">MC P(Goal)</th>
+              <th className="py-2 pr-3">SOP %</th>
+              <th className="py-2">Checkpoints</th>
+            </tr>
+          </thead>
+          <tbody>
+            {clients.map((c) => {
+              const summary = summarizeClientSop(c.client_id, sops, approvals);
+              const totalGates = summary.adsTotal + summary.seoTotal;
+              const doneGates = summary.adsDone + summary.seoDone;
+              const sopPct = totalGates > 0 ? (doneGates / totalGates) * 100 : 0;
+              return (
+                <tr key={c.client_id} className="h-11 border-b border-[var(--cd-border)] last:border-b-0">
+                  <td className="py-2 pr-3">
+                    <button
+                      type="button"
+                      onClick={() => selectClient(c.client_id, 'client_profile')}
+                      className="font-medium text-[var(--cd-text)] hover:underline text-left"
+                    >
+                      {c.display_name}
+                    </button>
+                  </td>
+                  <td className="py-2 pr-3 font-mono tabular-nums">{formatUsd(c.spend)}</td>
+                  <td className="py-2 pr-3 font-mono tabular-nums">{formatCount(c.leads)}</td>
+                  <td className="py-2 pr-3 font-mono tabular-nums">
+                    {formatCount(c.inspections)} / {formatCount(c.goal_target)}
+                  </td>
+                  <td className="py-2 pr-3 font-mono tabular-nums">{formatCount(c.signed)}</td>
+                  <td className="py-2 pr-3 font-mono tabular-nums">{formatUsd(c.cost_per_inspection)}</td>
+                  <td className="py-2 pr-3 font-mono tabular-nums text-emerald-500">
+                    {formatPct(c.monte_carlo?.hit_goal_prob_pct)}
+                  </td>
+                  <td className="py-2 pr-3 font-mono tabular-nums">{formatPct(sopPct)}</td>
+                  <td className="py-2 font-mono tabular-nums text-[var(--cd-muted)]">
+                    {summary.checkpointsDone}/{summary.checkpointsTotal}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
 
 export function RebootCroDesk() {
   const cro = useCommandStore((s) => s.rebootCro);
@@ -81,6 +163,8 @@ export function RebootCroDesk() {
           </div>
         </div>
       </div>
+
+      <CroClientConversionTable />
     </div>
   );
 }

@@ -266,11 +266,13 @@ def assert_reboot_ops_workspace(page: Page, base_url: str) -> None:
     page.locator('[data-testid="reboot-sop-seo"]').wait_for(state="visible", timeout=5000)
     page.locator('[data-testid="sop-stage-stage_0_access"]').wait_for(state="visible", timeout=5000)
 
-    # COO Desk & CRO Desk (Monte Carlo card)
+    # COO Desk & CRO Desk (Fulfillment matrix + Client conversion + Monte Carlo card)
     page.locator('[data-testid="reboot-nav-coo"]').click()
     page.locator('[data-testid="reboot-coo-view"]').wait_for(state="visible", timeout=5000)
+    page.locator('[data-testid="coo-delivery-matrix"]').wait_for(state="visible", timeout=5000)
     page.locator('[data-testid="reboot-nav-cro"]').click()
     page.locator('[data-testid="cro-monte-carlo-card"]').wait_for(state="visible", timeout=5000)
+    page.locator('[data-testid="cro-client-conversion"]').wait_for(state="visible", timeout=5000)
 
     # Approvals & Runs + stale hash guard via API (from Python so Chromium does not log 409 console.error)
     page.locator('[data-testid="reboot-nav-approvals"]').click()

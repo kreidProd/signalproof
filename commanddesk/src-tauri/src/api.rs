@@ -492,6 +492,7 @@ async fn reboot_sop_run_handler(
 ) -> Response {
     match reboot_sop::run_readonly_stage(&state.db, input) {
         Ok(gate) => {
+            reboot_ops::invalidate_reboot_cache();
             notify_sync(&state.tx);
             Json(gate).into_response()
         }
@@ -505,6 +506,7 @@ async fn reboot_sop_decide_handler(
 ) -> Response {
     match reboot_sop::decide_sop_gate(&state.db, input) {
         Ok(gate) => {
+            reboot_ops::invalidate_reboot_cache();
             notify_sync(&state.tx);
             Json(gate).into_response()
         }
@@ -518,6 +520,7 @@ async fn reboot_sop_capture_handler(
 ) -> Response {
     match reboot_sop::capture_checkpoint(&state.db, input) {
         Ok(cp) => {
+            reboot_ops::invalidate_reboot_cache();
             notify_sync(&state.tx);
             Json(cp).into_response()
         }
@@ -544,6 +547,7 @@ async fn reboot_approval_decide_handler(
 ) -> Response {
     match reboot_ops::decide_approval(&state.db, &id, input).await {
         Ok(res) => {
+            reboot_ops::invalidate_reboot_cache();
             notify_sync(&state.tx);
             Json(res).into_response()
         }
