@@ -68,8 +68,15 @@ function isTauriRuntime(): boolean {
   return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 }
 
+function resolveHttpUrl(path: string): string {
+  if (isTauriRuntime() && path.startsWith('/')) {
+    return `http://127.0.0.1:4141${path}`;
+  }
+  return path;
+}
+
 async function httpRequest<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(path, {
+  const res = await fetch(resolveHttpUrl(path), {
     headers: { 'Content-Type': 'application/json', ...(init?.headers ?? {}) },
     ...init,
   });
