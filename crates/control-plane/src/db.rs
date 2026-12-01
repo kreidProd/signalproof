@@ -12,8 +12,8 @@ use crate::guardrails::pci_scope_for_platform;
 use crate::models::{
     AgentControl, AgentEvent, AgentHeartbeatInput, AgentRun, Customer, DueMonitoredDomain,
     MonitoredDomain, NewAgentEvent, NewCustomer, NewRevenueEntry, NewScan, NewScanJob, NewTarget,
-    OpsOverview, PortalDomainSummary, RevenueDashboardSummary, RevenueLedgerEntry, Scan, ScanJob,
-    ScanWithTarget, Target,
+    OpsLeadRow, OpsOverview, PortalDomainSummary, RevenueDashboardSummary, RevenueLedgerEntry,
+    Scan, ScanJob, ScanWithTarget, Target, UpdateTargetOutreachInput,
 };
 
 #[derive(Debug, Error)]
@@ -55,6 +55,7 @@ pub trait SignalRepo: Send + Sync {
     async fn upsert_customer(&self, customer: NewCustomer) -> Result<Customer, RepoError>;
     async fn get_customer_by_portal_token(&self, token: &str)
         -> Result<Option<Customer>, RepoError>;
+    async fn get_customer_by_id(&self, id: Uuid) -> Result<Option<Customer>, RepoError>;
     async fn record_webhook_event(
         &self,
         provider: &str,
@@ -83,6 +84,16 @@ pub trait SignalRepo: Send + Sync {
     ) -> Result<(), RepoError>;
     async fn get_ops_overview(&self) -> Result<OpsOverview, RepoError>;
     async fn list_ops_targets(&self, limit: i64) -> Result<Vec<Target>, RepoError>;
+    async fn list_ops_leads(
+        &self,
+        grade_filter: Option<&str>,
+        limit: i64,
+    ) -> Result<Vec<OpsLeadRow>, RepoError>;
+    async fn update_target_outreach(
+        &self,
+        target_id: Uuid,
+        input: UpdateTargetOutreachInput,
+    ) -> Result<Option<Target>, RepoError>;
     async fn list_agent_events(&self, limit: i64) -> Result<Vec<AgentEvent>, RepoError>;
     async fn insert_agent_event(&self, event: NewAgentEvent) -> Result<AgentEvent, RepoError>;
     async fn list_customer_domains(
@@ -439,6 +450,14 @@ impl SignalRepo for PgSignalRepo {
         Ok(row)
     }
 
+    async fn get_customer_by_id(&self, id: Uuid) -> Result<Option<Customer>, RepoError> {
+        let row = sqlx::query_as::<_, Customer>("SELECT * FROM customers WHERE id = $1")
+            .bind(id)
+            .fetch_optional(&self.pool)
+            .await?;
+        Ok(row)
+    }
+
     async fn record_webhook_event(
         &self,
         provider: &str,
@@ -538,6 +557,74 @@ impl SignalRepo for PgSignalRepo {
         .fetch_all(&self.pool)
         .await?;
         Ok(rows)
+    }
+
+    async fn list_ops_leads(
+        &self,
+        grade_filter: Option<&str>,
+        limit: i64,
+    ) -> Result<Vec<OpsLeadRow>, RepoError> {
+        let rows = sqlx::query_as::<_, OpsLeadRow>(
+            "SELECT * FROM (
+                SELECT DISTINCT ON (t.id)
+                    t.id AS target_id,
+                    t.domain,
+                    t.vertical,
+                    s.grade,
+                    s.platform,
+                    s.pci_merchant_managed,
+                    s.pre_consent_tracker_count,
+                    s.post_optout_tracker_count,
+                    s.pci_script_count,
+                    s.missing_sri_count,
+                    s.observed_summary,
+                    s.report_token,
+                    t.enrichment_status,
+                    t.contact_email,
+                    t.contact_name,
+                    t.contact_title,
+                    t.sequencer_status,
+                    s.scanned_at
+                FROM targets t
+                JOIN scans s ON s.target_id = t.id
+                ORDER BY t.id, s.scanned_at DESC
+            ) latest
+            WHERE ($1::TEXT IS NULL OR latest.grade = $1)
+            ORDER BY latest.scanned_at DESC
+            LIMIT $2",
+        )
+        .bind(grade_filter)
+        .bind(limit)
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(rows)
+    }
+
+    async fn update_target_outreach(
+        &self,
+        target_id: Uuid,
+        input: UpdateTargetOutreachInput,
+    ) -> Result<Option<Target>, RepoError> {
+        let row = sqlx::query_as::<_, Target>(
+            "UPDATE targets SET
+                enrichment_status = COALESCE($2, enrichment_status),
+                contact_email = COALESCE($3, contact_email),
+                contact_name = COALESCE($4, contact_name),
+                contact_title = COALESCE($5, contact_title),
+                sequencer_status = COALESCE($6, sequencer_status),
+                updated_at = NOW()
+             WHERE id = $1
+             RETURNING *",
+        )
+        .bind(target_id)
+        .bind(input.enrichment_status)
+        .bind(input.contact_email)
+        .bind(input.contact_name)
+        .bind(input.contact_title)
+        .bind(input.sequencer_status)
+        .fetch_optional(&self.pool)
+        .await?;
+        Ok(row)
     }
 
     async fn list_agent_events(&self, limit: i64) -> Result<Vec<AgentEvent>, RepoError> {
@@ -1146,6 +1233,10 @@ impl SignalRepo for InMemorySignalRepo {
             .cloned())
     }
 
+    async fn get_customer_by_id(&self, id: Uuid) -> Result<Option<Customer>, RepoError> {
+        Ok(self.store.read().await.customers.get(&id).cloned())
+    }
+
     async fn record_webhook_event(
         &self,
         _provider: &str,
@@ -1257,6 +1348,86 @@ impl SignalRepo for InMemorySignalRepo {
     async fn list_ops_targets(&self, limit: i64) -> Result<Vec<Target>, RepoError> {
         let guard = self.store.read().await;
         Ok(guard.targets.values().take(limit as usize).cloned().collect())
+    }
+
+    async fn list_ops_leads(
+        &self,
+        grade_filter: Option<&str>,
+        limit: i64,
+    ) -> Result<Vec<OpsLeadRow>, RepoError> {
+        let guard = self.store.read().await;
+        let mut latest_by_target: HashMap<Uuid, &Scan> = HashMap::new();
+        for scan in guard.scans.values() {
+            latest_by_target
+                .entry(scan.target_id)
+                .and_modify(|curr| {
+                    if scan.scanned_at > curr.scanned_at {
+                        *curr = scan;
+                    }
+                })
+                .or_insert(scan);
+        }
+        let mut pairs: Vec<(&Target, &Scan)> = latest_by_target
+            .into_iter()
+            .filter_map(|(tid, scan)| {
+                if grade_filter.is_some_and(|g| scan.grade != g) {
+                    return None;
+                }
+                guard.targets.get(&tid).map(|t| (t, scan))
+            })
+            .collect();
+        pairs.sort_by_key(|(_, s)| std::cmp::Reverse(s.scanned_at));
+        pairs.truncate(limit.max(0) as usize);
+        Ok(pairs
+            .into_iter()
+            .map(|(t, s)| OpsLeadRow {
+                target_id: t.id,
+                domain: t.domain.clone(),
+                vertical: t.vertical.clone(),
+                grade: s.grade.clone(),
+                platform: s.platform.clone(),
+                pci_merchant_managed: s.pci_merchant_managed,
+                pre_consent_tracker_count: s.pre_consent_tracker_count,
+                post_optout_tracker_count: s.post_optout_tracker_count,
+                pci_script_count: s.pci_script_count,
+                missing_sri_count: s.missing_sri_count,
+                observed_summary: s.observed_summary.clone(),
+                report_token: s.report_token.clone(),
+                enrichment_status: t.enrichment_status.clone(),
+                contact_email: t.contact_email.clone(),
+                contact_name: t.contact_name.clone(),
+                contact_title: t.contact_title.clone(),
+                sequencer_status: t.sequencer_status.clone(),
+            })
+            .collect())
+    }
+
+    async fn update_target_outreach(
+        &self,
+        target_id: Uuid,
+        input: UpdateTargetOutreachInput,
+    ) -> Result<Option<Target>, RepoError> {
+        let mut guard = self.store.write().await;
+        let Some(target) = guard.targets.get_mut(&target_id) else {
+            return Ok(None);
+        };
+        if let Some(v) = input.enrichment_status {
+            target.enrichment_status = v;
+        }
+        if let Some(v) = input.contact_email {
+            target.contact_email = Some(v);
+        }
+        if let Some(v) = input.contact_name {
+            target.contact_name = Some(v);
+        }
+        if let Some(v) = input.contact_title {
+            target.contact_title = Some(v);
+        }
+        if let Some(v) = input.sequencer_status {
+            target.sequencer_status = v;
+        }
+        target.updated_at = Utc::now();
+        Ok(Some(target.clone()))
     }
 
     async fn list_agent_events(&self, limit: i64) -> Result<Vec<AgentEvent>, RepoError> {

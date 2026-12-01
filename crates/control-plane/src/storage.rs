@@ -19,6 +19,8 @@ pub enum StorageError {
     Transport(String),
     #[error("storage returned HTTP {0}: {1}")]
     HttpStatus(u16, String),
+    #[error("artifact not found: {0}")]
+    NotFound(String),
 }
 
 #[async_trait]
@@ -29,6 +31,8 @@ pub trait ArtifactStorage: Send + Sync {
         content_type: &str,
         body: Vec<u8>,
     ) -> Result<String, StorageError>;
+
+    async fn get_object(&self, key: &str) -> Result<(String, Vec<u8>), StorageError>;
 }
 
 #[derive(Debug, Clone)]
@@ -57,15 +61,16 @@ fn derive_signing_key(secret_key: &str, date_stamp: &str, region: &str, service:
     hmac_sha256(&k_service, b"aws4_request")
 }
 
-pub fn sign_s3_put_headers(
+pub fn sign_s3_request_headers(
+    method: &str,
     host: &str,
     canonical_uri: &str,
     region: &str,
-    access_key: &str,
-    secret_key: &str,
+    creds: (&str, &str),
     payload: &[u8],
     now: DateTime<Utc>,
 ) -> S3SigV4Headers {
+    let (access_key, secret_key) = creds;
     let amz_date = now.format("%Y%m%dT%H%M%SZ").to_string();
     let date_stamp = now.format("%Y%m%d").to_string();
     let payload_sha256 = sha256_hex(payload);
@@ -75,7 +80,7 @@ pub fn sign_s3_put_headers(
     );
     let signed_headers = "host;x-amz-content-sha256;x-amz-date";
     let canonical_request = format!(
-        "PUT\n{canonical_uri}\n\n{canonical_headers}\n{signed_headers}\n{payload_sha256}"
+        "{method}\n{canonical_uri}\n\n{canonical_headers}\n{signed_headers}\n{payload_sha256}"
     );
 
     let credential_scope = format!("{date_stamp}/{region}/s3/aws4_request");
@@ -96,6 +101,26 @@ pub fn sign_s3_put_headers(
         payload_sha256,
         authorization,
     }
+}
+
+pub fn sign_s3_put_headers(
+    host: &str,
+    canonical_uri: &str,
+    region: &str,
+    access_key: &str,
+    secret_key: &str,
+    payload: &[u8],
+    now: DateTime<Utc>,
+) -> S3SigV4Headers {
+    sign_s3_request_headers(
+        "PUT",
+        host,
+        canonical_uri,
+        region,
+        (access_key, secret_key),
+        payload,
+        now,
+    )
 }
 
 pub struct SupabaseS3Storage {
@@ -181,6 +206,55 @@ impl ArtifactStorage for SupabaseS3Storage {
 
         Ok(clean_key.to_string())
     }
+
+    async fn get_object(&self, key: &str) -> Result<(String, Vec<u8>), StorageError> {
+        let clean_key = key.trim_start_matches('/');
+        let (host, prefix) = self.parse_host_and_prefix()?;
+        let canonical_uri = format!("{}/{}/{}", prefix, self.bucket, clean_key);
+        let url = format!("{}/{}/{}", self.endpoint, self.bucket, clean_key);
+        let sig = sign_s3_request_headers(
+            "GET",
+            &host,
+            &canonical_uri,
+            &self.region,
+            (&self.access_key, &self.secret_key),
+            b"",
+            Utc::now(),
+        );
+
+        let resp = self
+            .http
+            .get(&url)
+            .header("Host", &host)
+            .header("x-amz-date", &sig.amz_date)
+            .header("x-amz-content-sha256", &sig.payload_sha256)
+            .header("Authorization", &sig.authorization)
+            .send()
+            .await
+            .map_err(|e| StorageError::Transport(e.to_string()))?;
+
+        if resp.status().as_u16() == 404 {
+            return Err(StorageError::NotFound(clean_key.to_string()));
+        }
+        if !resp.status().is_success() {
+            let code = resp.status().as_u16();
+            let text = resp.text().await.unwrap_or_default();
+            return Err(StorageError::HttpStatus(code, text));
+        }
+
+        let content_type = resp
+            .headers()
+            .get("content-type")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("application/octet-stream")
+            .to_string();
+        let bytes = resp
+            .bytes()
+            .await
+            .map(|b| b.to_vec())
+            .map_err(|e| StorageError::Transport(e.to_string()))?;
+        Ok((content_type, bytes))
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -221,5 +295,14 @@ impl ArtifactStorage for MemoryArtifactStorage {
             },
         );
         Ok(clean_key)
+    }
+
+    async fn get_object(&self, key: &str) -> Result<(String, Vec<u8>), StorageError> {
+        let clean_key = key.trim_start_matches('/');
+        let guard = self.objects.read().await;
+        let obj = guard
+            .get(clean_key)
+            .ok_or_else(|| StorageError::NotFound(clean_key.to_string()))?;
+        Ok((obj.content_type.clone(), obj.body.clone()))
     }
 }

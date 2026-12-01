@@ -418,6 +418,36 @@ pub struct OpsDashboardResponse {
     pub recent_events: Vec<AgentEvent>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
+pub struct OpsLeadRow {
+    pub target_id: Uuid,
+    pub domain: String,
+    pub vertical: String,
+    pub grade: String,
+    pub platform: String,
+    pub pci_merchant_managed: bool,
+    pub pre_consent_tracker_count: i32,
+    pub post_optout_tracker_count: i32,
+    pub pci_script_count: i32,
+    pub missing_sri_count: i32,
+    pub observed_summary: String,
+    pub report_token: String,
+    pub enrichment_status: String,
+    pub contact_email: Option<String>,
+    pub contact_name: Option<String>,
+    pub contact_title: Option<String>,
+    pub sequencer_status: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct UpdateTargetOutreachInput {
+    pub enrichment_status: Option<String>,
+    pub contact_email: Option<String>,
+    pub contact_name: Option<String>,
+    pub contact_title: Option<String>,
+    pub sequencer_status: Option<String>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "type", content = "data", rename_all = "snake_case")]
 pub enum LiveOpsEvent {

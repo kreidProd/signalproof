@@ -28,6 +28,7 @@ use control_plane::models::{
 use control_plane::pci_csv::build_pci_script_inventory_csv;
 use control_plane::sidecar_client::MockSidecarClient;
 use control_plane::state::{new_ops_channel, AppConfig, AppState};
+use control_plane::storage::ArtifactStorage;
 use control_plane::storage::{sign_s3_put_headers, MemoryArtifactStorage};
 
 fn test_config() -> AppConfig {
@@ -310,7 +311,7 @@ async fn report_teaser_vs_unlocked_and_noindex_headers() {
     assert!(body.contains("<meta name=\"robots\" content=\"noindex, nofollow\">"));
     assert!(body.contains("[Redacted"));
     assert!(!body.contains("abc123def456"));
-    assert!(body.contains("$497 Option-A Setup"));
+    assert!(body.contains("$497 One-Time"));
     assert!(body.contains("$499/mo 15-Site Agency"));
     assert!(validate_observed_copy(&body).is_ok());
 
@@ -1006,4 +1007,202 @@ async fn ops_revenue_ledger_math_webhooks_sync_and_stream_auth() {
         .await
         .unwrap();
     assert_eq!(stream_h.status(), StatusCode::OK);
+}
+
+#[tokio::test]
+async fn artifact_download_billing_portal_and_ops_leads_outreach() {
+    let h = build_test_harness();
+    let target = h
+        .repo
+        .upsert_target(NewTarget {
+            domain: "store.example.com".to_string(),
+            canonical_url: "https://store.example.com".to_string(),
+            vertical: "ecommerce".to_string(),
+            platform: Some("woocommerce".to_string()),
+            source: "harvester".to_string(),
+        })
+        .await
+        .unwrap();
+
+    let scan = h
+        .repo
+        .insert_scan(NewScan {
+            target_id: target.id,
+            report_token: "rpt_art_1".to_string(),
+            scan_kind: "initial".to_string(),
+            parent_scan_id: None,
+            grade: "A".to_string(),
+            unlocked: false,
+            customer_id: None,
+            platform: "woocommerce".to_string(),
+            pci_merchant_managed: true,
+            cmp_vendor: Some("OneTrust".to_string()),
+            opt_out_clicked: true,
+            gpc_sent: true,
+            pre_consent_tracker_count: 2,
+            post_optout_tracker_count: 1,
+            pci_script_count: 1,
+            missing_sri_count: 1,
+            csp_present: false,
+            mobile_cart_redirect_ok: true,
+            health_rules_triggered: 0,
+            observed_summary: "Observed 2 pre-consent requests.".to_string(),
+            evidence_json: serde_json::to_value(sample_scan_response("A", 1).evidence).unwrap(),
+            before_screenshot_key: None,
+            after_screenshot_key: None,
+        })
+        .await
+        .unwrap();
+
+    let app = build_app(h.state.clone());
+
+    // Locked: artifact download & billing portal both return 402
+    let locked_art = app
+        .clone()
+        .oneshot(
+            Request::get("/r/rpt_art_1/artifacts/fix_pack.pdf")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(locked_art.status(), StatusCode::PAYMENT_REQUIRED);
+    assert_eq!(locked_art.headers()["X-Robots-Tag"], "noindex, nofollow");
+
+    let locked_portal = app
+        .clone()
+        .oneshot(
+            Request::post("/api/billing-portal/rpt_art_1")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(locked_portal.status(), StatusCode::PAYMENT_REQUIRED);
+
+    // Unlock scan + store artifact + link customer
+    let customer = h
+        .repo
+        .upsert_customer(NewCustomer {
+            email: "owner@store.example.com".to_string(),
+            company_name: Some("Store Co".to_string()),
+            stripe_customer_id: Some("cus_test_portal_1".to_string()),
+            stripe_subscription_id: Some("sub_test_portal_1".to_string()),
+            plan_tier: "single_setup_497".to_string(),
+            subscription_status: "active".to_string(),
+            portal_api_token: "portal_tok_art_1".to_string(),
+            max_domains: 1,
+            trial_ends_at: None,
+        })
+        .await
+        .unwrap();
+    let pdf_bytes = b"%PDF-1.4\n%SignalProof Fix Pack\n".to_vec();
+    h.storage
+        .put_object("artifacts/rpt_art_1/fix_pack.pdf", "application/pdf", pdf_bytes.clone())
+        .await
+        .unwrap();
+    h.repo
+        .unlock_scan(
+            &scan.report_token,
+            customer.id,
+            Some("artifacts/rpt_art_1/fix_pack.pdf"),
+            None,
+        )
+        .await
+        .unwrap();
+
+    // Unlocked: artifact download returns 200 + noindex + exact PDF bytes
+    let unlocked_art = app
+        .clone()
+        .oneshot(
+            Request::get("/r/rpt_art_1/artifacts/fix_pack.pdf")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(unlocked_art.status(), StatusCode::OK);
+    assert_eq!(unlocked_art.headers()["X-Robots-Tag"], "noindex, nofollow");
+    assert_eq!(unlocked_art.headers()["Content-Type"], "application/pdf");
+    let got_bytes = unlocked_art.into_body().collect().await.unwrap().to_bytes().to_vec();
+    assert_eq!(got_bytes, pdf_bytes);
+
+    // Unlocked: billing portal returns mock portal_url
+    let unlocked_portal = app
+        .clone()
+        .oneshot(
+            Request::post("/api/billing-portal/rpt_art_1")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(unlocked_portal.status(), StatusCode::OK);
+    let portal_json: serde_json::Value = serde_json::from_slice(
+        &unlocked_portal.into_body().collect().await.unwrap().to_bytes(),
+    )
+    .unwrap();
+    assert_eq!(
+        portal_json["portal_url"],
+        "https://billing.stripe.com/p/session/mock_cus_test_portal_1"
+    );
+
+    // Ops leads: 401 without auth, 200 with auth & report_url
+    let leads_unauth = app
+        .clone()
+        .oneshot(
+            Request::get("/api/ops/leads?grade=A")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(leads_unauth.status(), StatusCode::UNAUTHORIZED);
+
+    let leads_ok = app
+        .clone()
+        .oneshot(
+            Request::get("/api/ops/leads?grade=A")
+                .header("Authorization", "Bearer ops_secret_token")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(leads_ok.status(), StatusCode::OK);
+    let leads_json: serde_json::Value =
+        serde_json::from_slice(&leads_ok.into_body().collect().await.unwrap().to_bytes()).unwrap();
+    let leads_arr = leads_json.as_array().unwrap();
+    assert_eq!(leads_arr.len(), 1);
+    assert_eq!(leads_arr[0]["domain"], "store.example.com");
+    assert_eq!(leads_arr[0]["report_url"], "https://reports.signalproof.test/r/rpt_art_1");
+
+    // Ops target outreach update persists fields
+    let outreach_req = serde_json::json!({
+        "enrichment_status": "enriched",
+        "contact_email": "cto@store.example.com",
+        "contact_name": "Alex Rivera",
+        "contact_title": "VP Engineering",
+        "sequencer_status": "synced"
+    });
+    let outreach_res = app
+        .oneshot(
+            Request::post(format!("/api/ops/targets/{}/outreach", target.id))
+                .header("Authorization", "Bearer ops_secret_token")
+                .header("Content-Type", "application/json")
+                .body(Body::from(outreach_req.to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(outreach_res.status(), StatusCode::OK);
+    let updated: serde_json::Value = serde_json::from_slice(
+        &outreach_res.into_body().collect().await.unwrap().to_bytes(),
+    )
+    .unwrap();
+    assert_eq!(updated["enrichment_status"], "enriched");
+    assert_eq!(updated["contact_email"], "cto@store.example.com");
+    assert_eq!(updated["contact_name"], "Alex Rivera");
+    assert_eq!(updated["contact_title"], "VP Engineering");
+    assert_eq!(updated["sequencer_status"], "synced");
 }

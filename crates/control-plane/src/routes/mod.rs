@@ -21,6 +21,14 @@ pub fn build_router(state: AppState) -> Router {
     Router::new()
         .route("/healthz", get(health::healthz_handler))
         .route("/r/:token", get(report::get_report_handler))
+        .route(
+            "/r/:token/artifacts/:artifact_name",
+            get(report::get_report_artifact_handler),
+        )
+        .route(
+            "/api/billing-portal/:token",
+            post(report::create_billing_portal_handler),
+        )
         .route("/api/checkout/session", post(create_checkout_session_handler))
         .route("/api/webhooks/stripe", post(stripe_webhook_handler))
         .route("/api/verify/:token", post(verify::verify_fix_handler))
@@ -30,6 +38,11 @@ pub fn build_router(state: AppState) -> Router {
             "/api/ops/targets",
             get(ops::ops_targets_handler).post(ops::ops_enqueue_target_handler),
         )
+        .route(
+            "/api/ops/targets/:id/outreach",
+            post(ops::ops_update_target_outreach_handler),
+        )
+        .route("/api/ops/leads", get(ops::ops_leads_handler))
         .route("/api/ops/enqueue", post(ops::ops_enqueue_target_handler))
         .route("/api/ops/agents", get(ops::ops_agents_handler))
         .route(

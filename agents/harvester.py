@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import re
 from typing import Any
 from urllib.parse import urlparse
@@ -64,6 +65,7 @@ def harvest_and_enqueue(
     domains: list[str],
     control_plane_url: str,
     *,
+    ops_token: str | None = None,
     client: httpx.Client | None = None,
     dry_run: bool = False,
     vertical_hints: dict[str, list[str]] | None = None,
@@ -86,11 +88,13 @@ def harvest_and_enqueue(
         return [{"enqueued": False, "dry_run": True, "payload": p} for p in payloads]
 
     endpoint = f"{control_plane_url.rstrip('/')}/api/ops/enqueue"
+    token = ops_token if ops_token is not None else os.getenv("OPS_API_TOKEN", "")
+    headers = {"Authorization": f"Bearer {token}"} if token else {}
     http = client or httpx.Client(timeout=10.0)
     results: list[dict[str, Any]] = []
     try:
         for payload in payloads:
-            resp = http.post(endpoint, json=payload)
+            resp = http.post(endpoint, json=payload, headers=headers)
             resp.raise_for_status()
             results.append({"enqueued": True, "status_code": resp.status_code, "payload": payload})
         return results

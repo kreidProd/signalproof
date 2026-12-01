@@ -129,7 +129,7 @@ async def check_mobile_cart_redirect(
     context: BrowserContext,
     base_url: str,
 ) -> tuple[bool, dict[str, Any] | None]:
-    """Verify /checkout or /cart reachability in 390x844 mobile viewport and capture checkout PCI evidence."""
+    """Verify /checkout or /cart reachability in 390x844 mobile viewport and collect PCI data."""
     mobile_page = await context.new_page()
     try:
         await mobile_page.set_viewport_size(MOBILE_VIEWPORT)

@@ -7,6 +7,7 @@ from typing import Any
 import httpx
 
 from agents.common import assert_observed_copy
+from agents.outreach_templates import render_sequence_for_lead
 from agents.watchdog import BOUNCE_RATE_LIMIT, should_trip_bounce_breaker
 
 
@@ -26,6 +27,9 @@ def build_merge_fields(lead: dict[str, Any]) -> dict[str, Any]:
         "report_url": lead.get("report_url", ""),
     }
     assert_observed_copy(str(fields["platform"]), context="lead.platform")
+    for idx, touch in enumerate(render_sequence_for_lead(lead), start=1):
+        fields[f"email_subject_{idx}"] = touch["subject"]
+        fields[f"email_body_{idx}"] = touch["body"]
     return fields
 
 

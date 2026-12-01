@@ -77,7 +77,7 @@ main() {
     "cd ${DEPLOY_DIR} && SIDECAR_MEM_LIMIT=${SIDECAR_MAX_RAM} docker compose up -d --build"
 
   run_cmd ssh "${remote}" \
-    "curl -fsS http://127.0.0.1:8090/healthz && curl -fsS http://127.0.0.1:8080/healthz"
+    "curl -fsS http://127.0.0.1/healthz"
 
   echo "SignalProof deployment complete."
 }

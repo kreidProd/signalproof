@@ -330,6 +330,61 @@ pub async fn ops_stripe_sync_handler(
     Ok(Json(serde_json::json!({ "synced": synced, "summary": summary })))
 }
 
+#[derive(Debug, Deserialize)]
+pub struct LeadsQuery {
+    pub grade: Option<String>,
+    #[serde(default = "default_limit")]
+    pub limit: i64,
+}
+
+pub async fn ops_leads_handler(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(q): Query<LeadsQuery>,
+) -> Result<Json<Vec<serde_json::Value>>, (StatusCode, Json<serde_json::Value>)> {
+    check_ops_auth(&headers, &state.config.ops_api_token)?;
+    let limit = q.limit.clamp(1, 500);
+    let rows = state
+        .repo
+        .list_ops_leads(q.grade.as_deref(), limit)
+        .await
+        .map_err(internal_err)?;
+    let base = state.config.public_base_url.trim_end_matches('/');
+    let enriched: Vec<serde_json::Value> = rows
+        .into_iter()
+        .map(|row| {
+            let report_url = format!("{base}/r/{}", row.report_token);
+            let mut val = serde_json::to_value(&row).unwrap_or_default();
+            if let Some(obj) = val.as_object_mut() {
+                obj.insert("report_url".to_string(), serde_json::json!(report_url));
+            }
+            val
+        })
+        .collect();
+    Ok(Json(enriched))
+}
+
+pub async fn ops_update_target_outreach_handler(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(target_id): Path<uuid::Uuid>,
+    Json(input): Json<crate::models::UpdateTargetOutreachInput>,
+) -> Result<Json<Target>, (StatusCode, Json<serde_json::Value>)> {
+    check_ops_auth(&headers, &state.config.ops_api_token)?;
+    let updated = state
+        .repo
+        .update_target_outreach(target_id, input)
+        .await
+        .map_err(internal_err)?;
+    match updated {
+        Some(target) => Ok(Json(target)),
+        None => Err((
+            StatusCode::NOT_FOUND,
+            Json(serde_json::json!({ "error": "target not found" })),
+        )),
+    }
+}
+
 pub async fn ops_stream_handler(
     State(state): State<AppState>,
     headers: HeaderMap,

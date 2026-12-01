@@ -57,8 +57,12 @@ pub async fn run_audit_log_cycle(state: &AppState) -> Result<usize, AuditLogErro
                 kind: "audit_log".to_string(),
                 domain: domain_list.first().cloned().unwrap_or_default(),
                 report_token: format!("audit_{customer_id}"),
+                grade: None,
+                platform: None,
                 observed_summary: summary,
                 html_body,
+                post_opt_out_trackers: Vec::new(),
+                scripts: Vec::new(),
             })
             .await
             .map_err(|e| AuditLogError::Sidecar(e.to_string()))?;

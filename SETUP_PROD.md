@@ -41,13 +41,23 @@ Copy the printed `STRIPE_PRICE_SETUP_497`, `STRIPE_PRICE_MONITOR_249`, and `STRI
 In the Stripe Dashboard, register `https://reports.signalproof.io/api/webhooks/stripe` listening for `checkout.session.completed`, `customer.subscription.updated`, and `customer.subscription.deleted`, and set `STRIPE_WEBHOOK_SECRET`.
 
 ## 3. Deploy to 4 GB Hetzner VPS (2 Minutes)
-1. Copy `.env` and `migrations/0001_init.sql` to the VPS, and apply `migrations/0001_init.sql` to your production Postgres database (`psql "$DATABASE_URL" -f migrations/0001_init.sql`).
+1. Copy `.env`, `migrations/0001_init.sql`, and `migrations/0002_agent_runs_and_revenue.sql` to the VPS, and apply **both** migrations to your production Postgres database:
+   ```bash
+   psql "$DATABASE_URL" -f migrations/0001_init.sql
+   psql "$DATABASE_URL" -f migrations/0002_agent_runs_and_revenue.sql
+   ```
 2. Update `Caddyfile` `:80` block to your domain (`reports.signalproof.io`) for automatic TLS.
 3. Run:
 ```bash
 ./scripts/deploy_hetzner.sh
 ```
 This builds and starts `caddy` (`128m`), `control-plane` (`96m`), and `sidecar` (`3200m`, `shm_size: 1gb`, `MAX_CONCURRENT_CONTEXTS=4`, `SCAN_TIMEOUT_SECONDS=45`) with `sidecar:8001` internal-only.
+
+## 3b. Run the Outreach Pipeline (Harvest -> Scan -> Enrich Grade A -> Sync Sequencer)
+- **Harvest seed domains:** Calls `POST /api/ops/enqueue` with `Authorization: Bearer $OPS_API_TOKEN`.
+- **Fetch Grade-A leads:** `GET /api/ops/leads?grade=A&limit=100` returns latest scanned targets joined with `report_token`, `report_url`, `observed_summary`, `enrichment_status`, and `sequencer_status`.
+- **Persist enrichment / sync state:** `POST /api/ops/targets/:id/outreach` updates `enrichment_status`, `contact_email`, `contact_name`, `contact_title`, and `sequencer_status` so reruns never double-enrich or double-email.
+- **Unlocked report downloads & 1-click cancel:** Unlocked `/r/{token}` pages serve artifacts via `GET /r/{token}/artifacts/{fix_pack.pdf|pci_script_inventory.csv|proof_of_fix.pdf}` and launch Stripe's Billing Portal via `POST /api/billing-portal/{token}`.
 
 ## 4. Deploy `web-ops/` to Cloudflare Pages (1 Minute)
 - **Root directory:** `web-ops`

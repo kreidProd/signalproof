@@ -83,6 +83,7 @@
         <a class="btn btn-secondary" href="{{ url }}" target="_blank" rel="noreferrer">Download Proof-of-Fix PDF</a>
         {% when None %}{% endmatch %}
         <button class="btn btn-primary" id="verify-fix-btn" onclick="verifyFix('{{ report_token }}')">1-Click Verify-Fix</button>
+        <button class="btn btn-secondary" id="manage-billing-btn" onclick="openBillingPortal('{{ report_token }}')">Manage / 1-Click Cancel Monitoring</button>
       </div>
       <div id="verify-status" style="margin-top:10px;font-size:13px;color:var(--muted);"></div>
     </div>
@@ -146,9 +147,10 @@
         </tbody>
       </table>
       <div class="cta-row">
-        <button class="btn btn-primary" onclick="startCheckout('{{ report_token }}', 'option_a')">Unlock Fix Pack — $497 Option-A Setup (Day-31 $249/mo Monitor)</button>
-        <button class="btn btn-secondary" onclick="startCheckout('{{ report_token }}', 'agency')">$499/mo 15-Site Agency Plan</button>
+        <button class="btn btn-primary" onclick="startCheckout('{{ report_token }}', 'option_a')">Unlock Fix Pack — $497 One-Time (+ 30-Day Monitoring)</button>
+        <button class="btn btn-secondary" onclick="startCheckout('{{ report_token }}', 'agency')">$499/mo 15-Site Agency Shield</button>
       </div>
+      <p style="margin-top:10px;font-size:12px;color:var(--muted);">Includes 30 days of automated regression monitoring; renews at $249/mo on Day 31 unless canceled anytime in 1 click from your unlocked report. Billed by SignalProof (Reboot Media).</p>
     </div>
     {% endif %}
   </div>
@@ -168,6 +170,17 @@
       const res = await fetch('/api/verify/' + encodeURIComponent(token), { method: 'POST' });
       const data = await res.json();
       el.textContent = res.ok ? ('Verified: Grade ' + data.grade + ' — Proof-of-Fix PDF ready.') : (data.error || 'Verification failed');
+    }
+    async function openBillingPortal(token) {
+      const el = document.getElementById('verify-status');
+      el.textContent = 'Opening billing portal...';
+      const res = await fetch('/api/billing-portal/' + encodeURIComponent(token), { method: 'POST' });
+      const data = await res.json();
+      if (res.ok && data.portal_url) {
+        window.location.href = data.portal_url;
+      } else {
+        el.textContent = data.error || 'Unable to open billing portal';
+      }
     }
   </script>
 </body>
