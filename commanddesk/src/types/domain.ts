@@ -163,6 +163,7 @@ export type RebootTab =
   | 'seo_sop'
   | 'coo'
   | 'cro'
+  | 'ml_optimizer'
   | 'approvals';
 
 export interface RooferMonteCarlo {
@@ -534,4 +535,112 @@ export interface ClientProfilePayload {
   ga4: Ga4Payload;
   clarity: ClarityPayload;
   chat_history: ClientChatMessage[];
+}
+
+export interface MlWeights {
+  target_net_margin: number;
+  weekly_budget_cap: number;
+  min_waste_spend: number;
+  gamma: number;
+  risk_aversion: number;
+  min_cluster_size: number;
+  lookback_days: number;
+  model_backend: 'lightgbm' | 'xgboost' | string;
+  colab_gpu: 'T4' | 'L4' | string;
+}
+
+export interface MlRunState {
+  run_id: string;
+  org_id: string | null;
+  status: 'idle' | 'running' | 'succeeded' | 'failed' | 'stopped' | string;
+  mode: string;
+  stage: number;
+  stage_label: string;
+  started_at: string | null;
+  finished_at: string | null;
+  exit_code: number | null;
+  log_lines: string[];
+}
+
+export interface MlOrgAccount {
+  org_id: string;
+  client_id: string;
+  google_ads_customer_id: string;
+  is_active: boolean;
+  weights: MlWeights;
+}
+
+export interface MlReportSummary {
+  id: string;
+  org_id: string;
+  run_date: string;
+  lookback_days: number;
+  approval_status: string;
+  applied_at: string | null;
+  backend: string;
+  close_roc_auc: number;
+  profit_mae_usd: number;
+  scored_leads: number;
+  waste_clusters: number;
+  bid_shifts: number;
+  market_allocations: number;
+  report_markdown: string;
+}
+
+export interface MlTrainingProgress {
+  search_term_rows: number;
+  total_leads: number;
+  closed_jobs: number;
+  min_leads_for_gbdt: number;
+  min_closed_for_gbdt: number;
+  gbdt_ready: boolean;
+}
+
+export interface MlStatusPayload {
+  mode: 'live' | 'local_fallback' | string;
+  accounts: MlOrgAccount[];
+  selected_org_id: string;
+  weights: MlWeights;
+  progress: MlTrainingProgress;
+  reports: MlReportSummary[];
+  run_state: MlRunState;
+}
+
+export interface MarketSimResult {
+  market_geo: string;
+  current_weekly_spend_usd: number;
+  simulated_weekly_spend_usd: number;
+  delta_usd: number;
+  p10_net_profit_usd: number;
+  p50_net_profit_usd: number;
+  p90_net_profit_usd: number;
+  expected_net_profit_usd: number;
+  prob_profitable_pct: number;
+  verdict: 'Working' | 'Watch' | 'Not Working' | string;
+}
+
+export interface ScenarioComparisonRow {
+  scenario: string;
+  label: string;
+  total_spend_usd: number;
+  p10_net_profit_usd: number;
+  p50_net_profit_usd: number;
+  p90_net_profit_usd: number;
+  expected_net_profit_usd: number;
+  prob_profitable_pct: number;
+}
+
+export interface MlSimulationPayload {
+  scenario: string;
+  scenario_label: string;
+  trials: number;
+  elapsed_ms: number;
+  total_spend_usd: number;
+  p10_net_profit_usd: number;
+  p50_net_profit_usd: number;
+  p90_net_profit_usd: number;
+  expected_net_profit_usd: number;
+  prob_profitable_pct: number;
+  markets: MarketSimResult[];
+  comparisons: ScenarioComparisonRow[];
 }

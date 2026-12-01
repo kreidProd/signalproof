@@ -26,7 +26,7 @@ use crate::models::{
     AddCommentInput, KillswitchInput, LogAgentRunInput, SaveIssueInput, SaveMilestoneInput,
     SaveProjectInput,
 };
-use crate::reboot_ml::{self, SaveMlWeightsInput, SimulateMlInput, StartMlRunInput};
+use crate::reboot_ml::{self, ApplyMlReportInput, SaveMlWeightsInput, SimulateMlInput, StartMlRunInput};
 use crate::reboot_ops::{self, DecideApprovalInput};
 use crate::reboot_profile::{self, SendChatInput};
 use crate::reboot_sop::{self, CaptureCheckpointInput, DecideSopGateInput, RunReadonlyInput};
@@ -135,6 +135,7 @@ pub fn build_router_with_state(state: AppState) -> Router {
         .route("/api/reboot/ml/weights", post(reboot_ml_weights_handler))
         .route("/api/reboot/ml/run", post(reboot_ml_run_handler))
         .route("/api/reboot/ml/stop", post(reboot_ml_stop_handler))
+        .route("/api/reboot/ml/apply", post(reboot_ml_apply_handler))
         .route("/api/reboot/ml/simulate", post(reboot_ml_simulate_handler))
         .route("/api/import/linear", post(import_linear_handler))
         .route("/api/internal/refresh", post(internal_refresh_handler))
@@ -613,6 +614,16 @@ async fn reboot_ml_stop_handler(State(state): State<AppState>) -> Response {
     let run_state = reboot_ml::stop_ml_run();
     notify_sync(&state.tx);
     Json(run_state).into_response()
+}
+
+async fn reboot_ml_apply_handler(
+    State(state): State<AppState>,
+    Json(input): Json<ApplyMlReportInput>,
+) -> Response {
+    match reboot_ml::apply_pending_ml_report(input, state.tx.clone()).await {
+        Ok(run_state) => Json(run_state).into_response(),
+        Err((code, msg)) => status_err(code, msg),
+    }
 }
 
 async fn reboot_ml_simulate_handler(Json(input): Json<SimulateMlInput>) -> Response {

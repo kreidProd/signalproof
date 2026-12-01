@@ -302,6 +302,20 @@ fn read_env_file(path: &Path) -> HashMap<String, String> {
     out
 }
 
+pub(crate) async fn pg_get_ops(base: &str, key: &str, path: &str) -> Option<Vec<Value>> {
+    let client = http_client()?;
+    pg_get(&client, base, key, path).await
+}
+
+pub(crate) async fn pg_patch_ops(
+    base: &str,
+    key: &str,
+    path: &str,
+    body: &Value,
+) -> Result<(), String> {
+    pg_patch(base, key, path, body).await
+}
+
 fn http_client() -> Option<reqwest::Client> {
     reqwest::Client::builder()
         .timeout(Duration::from_millis(6000))

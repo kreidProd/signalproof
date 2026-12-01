@@ -321,6 +321,13 @@ export const api = {
     return httpRequest('/api/reboot/ml/stop', { method: 'POST' });
   },
 
+  applyRebootMlReport(orgId: string): Promise<MlRunState> {
+    return httpRequest('/api/reboot/ml/apply', {
+      method: 'POST',
+      body: JSON.stringify({ org_id: orgId }),
+    });
+  },
+
   runRebootMlSimulation(
     orgId: string,
     scenario: string,
