@@ -7,11 +7,36 @@ import { KanbanBoard } from './components/KanbanBoard';
 import { MilestonesTimeline, NewMilestoneModal } from './components/MilestonesTimeline';
 import { Sidebar } from './components/Sidebar';
 import { TopBar } from './components/TopBar';
+import { RebootApprovalsView } from './components/reboot/RebootApprovalsView';
+import { RebootClientProfile } from './components/reboot/RebootClientProfile';
+import { RebootCooDesk } from './components/reboot/RebootCooDesk';
+import { RebootCroDesk } from './components/reboot/RebootCroDesk';
+import { RebootOverview } from './components/reboot/RebootOverview';
+import { RebootSopView } from './components/reboot/RebootSopView';
 import { subscribeEvents } from './lib/api';
 import { filterIssues, groupIssues } from './lib/filterIssues';
 import { resolveShortcut, type ShortcutAction } from './lib/shortcuts';
 import { useCommandStore } from './store/useCommandStore';
-import type { Issue } from './types/domain';
+import type { Issue, RebootTab } from './types/domain';
+
+function renderRebootTab(tab: RebootTab) {
+  switch (tab) {
+    case 'overview':
+      return <RebootOverview />;
+    case 'client_profile':
+      return <RebootClientProfile />;
+    case 'ads_sop':
+      return <RebootSopView sopKind="ads" />;
+    case 'seo_sop':
+      return <RebootSopView sopKind="seo" />;
+    case 'coo':
+      return <RebootCooDesk />;
+    case 'cro':
+      return <RebootCroDesk />;
+    case 'approvals':
+      return <RebootApprovalsView />;
+  }
+}
 
 function stepSelection(issues: Issue[], currentId: string | null, delta: 1 | -1): string | null {
   if (issues.length === 0) return null;
@@ -36,8 +61,11 @@ export function App() {
   const toastMessage = useCommandStore((s) => s.toastMessage);
   const loading = useCommandStore((s) => s.loading);
   const errorMessage = useCommandStore((s) => s.errorMessage);
+  const activeWorkspaceSlug = useCommandStore((s) => s.activeWorkspaceSlug);
+  const rebootTab = useCommandStore((s) => s.rebootTab);
 
   const loadBootstrap = useCommandStore((s) => s.loadBootstrap);
+  const loadRebootData = useCommandStore((s) => s.loadRebootData);
   const setSelectedIssueId = useCommandStore((s) => s.setSelectedIssueId);
   const openDrawer = useCommandStore((s) => s.openDrawer);
   const closeDrawer = useCommandStore((s) => s.closeDrawer);
@@ -47,11 +75,17 @@ export function App() {
 
   useEffect(() => {
     void loadBootstrap();
+    if (activeWorkspaceSlug === 'reboot-ops') {
+      void loadRebootData();
+    }
     const unsub = subscribeEvents(() => {
       void loadBootstrap(true);
+      if (useCommandStore.getState().activeWorkspaceSlug === 'reboot-ops') {
+        void loadRebootData();
+      }
     });
     return unsub;
-  }, [loadBootstrap]);
+  }, [loadBootstrap, loadRebootData, activeWorkspaceSlug]);
 
   useEffect(() => {
     if (!toastMessage) return undefined;
@@ -129,13 +163,19 @@ export function App() {
   return (
     <div className="flex h-full w-full overflow-hidden bg-[var(--cd-canvas)] text-[var(--cd-text)]">
       <Sidebar />
-      <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-        <TopBar filteredCount={filteredIssues.length} />
-        <div className="flex min-h-0 flex-1 overflow-hidden">
-          {renderMainContent()}
-          <IssueDrawer />
+      {activeWorkspaceSlug === 'reboot-ops' ? (
+        <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+          {renderRebootTab(rebootTab)}
         </div>
-      </div>
+      ) : (
+        <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+          <TopBar filteredCount={filteredIssues.length} />
+          <div className="flex min-h-0 flex-1 overflow-hidden">
+            {renderMainContent()}
+            <IssueDrawer />
+          </div>
+        </div>
+      )}
 
       <CommandPalette />
       <NewMilestoneModal />

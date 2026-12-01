@@ -2,21 +2,28 @@ import { useState } from 'react';
 import {
   Activity,
   AlertCircle,
+  BarChart3,
+  Briefcase,
   CalendarRange,
+  CheckSquare,
   ChevronDown,
   ChevronRight,
   Eye,
+  Globe,
   Inbox,
   Layers,
+  Megaphone,
   Moon,
   Plus,
   Search,
   SquarePen,
   Sun,
+  UserCheck,
+  Users,
 } from 'lucide-react';
 import type { NavFilter } from '../lib/filterIssues';
 import { useCommandStore } from '../store/useCommandStore';
-import type { Milestone, Project } from '../types/domain';
+import type { Milestone, Project, RebootTab } from '../types/domain';
 import { ProgressRing } from './IssueStatusIcon';
 
 interface SmartNavItem {
@@ -34,6 +41,63 @@ const SMART_VIEWS: SmartNavItem[] = [
   { id: 'timeline', testId: 'nav-timeline', label: 'Milestones', icon: CalendarRange },
   { id: 'command_center', testId: 'nav-command-center', label: 'Agent Command', icon: Activity },
 ];
+
+const REBOOT_TABS: { id: RebootTab; label: string; icon: typeof Layers }[] = [
+  { id: 'overview', label: 'Overview & Clients', icon: Users },
+  { id: 'client_profile', label: 'Client Profile', icon: UserCheck },
+  { id: 'ads_sop', label: 'Google Ads SOP', icon: Megaphone },
+  { id: 'seo_sop', label: 'SEO / GEO SOP', icon: Globe },
+  { id: 'coo', label: 'COO Desk', icon: Briefcase },
+  { id: 'cro', label: 'CRO Desk', icon: BarChart3 },
+  { id: 'approvals', label: 'Approvals & Runs', icon: CheckSquare },
+];
+
+function RebootNavList({
+  activeTab,
+  pendingCount,
+  onSelect,
+}: {
+  activeTab: RebootTab;
+  pendingCount: number;
+  onSelect: (tab: RebootTab) => void;
+}) {
+  return (
+    <nav className="flex-1 space-y-1 overflow-y-auto px-2.5 py-3">
+      {REBOOT_TABS.map((item) => {
+        const Icon = item.icon;
+        const active = activeTab === item.id;
+        return (
+          <button
+            key={item.id}
+            type="button"
+            data-testid={`reboot-nav-${item.id}`}
+            onClick={() => onSelect(item.id)}
+            className={`flex h-9 w-full items-center gap-2.5 rounded-lg px-3 text-[13.5px] transition-colors ${
+              active
+                ? 'bg-[var(--cd-selected)] font-medium text-[var(--cd-text)]'
+                : 'text-[var(--cd-muted)] hover:bg-[var(--cd-hover)] hover:text-[var(--cd-text)]'
+            }`}
+          >
+            <Icon className="h-4 w-4 shrink-0" />
+            <span className="flex-1 truncate text-left">{item.label}</span>
+            {item.id === 'approvals' && (
+              <span
+                className="rounded-full px-2 py-0.5 text-[11px] font-semibold"
+                style={
+                  pendingCount > 0
+                    ? { backgroundColor: 'var(--cd-amber-bg)', color: 'var(--cd-amber-fg)' }
+                    : { backgroundColor: 'var(--cd-subtle)', color: 'var(--cd-muted)' }
+                }
+              >
+                {pendingCount}
+              </span>
+            )}
+          </button>
+        );
+      })}
+    </nav>
+  );
+}
 
 interface ProjectTreeItemProps {
   project: Project;
@@ -109,34 +173,67 @@ function ProjectTreeItem({ project, milestones, activeNav, onSelectNav }: Projec
   );
 }
 
-export function Sidebar() {
-  const workspace = useCommandStore((s) => s.workspace);
-  const projects = useCommandStore((s) => s.projects);
-  const milestones = useCommandStore((s) => s.milestones);
-  const issues = useCommandStore((s) => s.issues);
-  const activeNav = useCommandStore((s) => s.activeNav);
-  const theme = useCommandStore((s) => s.theme);
-  const setActiveNav = useCommandStore((s) => s.setActiveNav);
-  const setActiveModal = useCommandStore((s) => s.setActiveModal);
-  const toggleTheme = useCommandStore((s) => s.toggleTheme);
-
-  const needsInputCount = issues.reduce((acc, iss) => (iss.needs_user_input ? acc + 1 : acc), 0);
-
+function WorkspaceSwitcher({
+  isReboot,
+  onSwitch,
+}: {
+  isReboot: boolean;
+  onSwitch: (slug: 'signalproof' | 'reboot-ops') => void;
+}) {
   return (
-    <aside className="flex h-full w-[252px] shrink-0 flex-col border-r border-[var(--cd-border)] bg-[var(--cd-sidebar)] select-none">
-      <div className="flex h-14 items-center gap-2.5 px-3.5">
-        <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[var(--cd-cta-bg)] text-[12px] font-semibold text-[var(--cd-cta-fg)]">
-          {workspace?.issue_prefix?.slice(0, 1) || 'C'}
-        </div>
-        <span className="truncate text-[14px] font-semibold tracking-[-0.01em] text-[var(--cd-text)]">
-          {workspace?.name || 'CommandDesk'}
-        </span>
-      </div>
+    <div
+      data-testid="workspace-switcher"
+      className="grid grid-cols-2 gap-1 rounded-lg border border-[var(--cd-border)] bg-[var(--cd-surface)] p-0.5 text-[11.5px]"
+    >
+      <button
+        type="button"
+        data-testid="ws-signalproof"
+        onClick={() => onSwitch('signalproof')}
+        className={`rounded-md py-1 font-medium transition-colors ${
+          !isReboot
+            ? 'bg-[var(--cd-selected)] text-[var(--cd-text)]'
+            : 'text-[var(--cd-muted)] hover:text-[var(--cd-text)]'
+        }`}
+      >
+        SignalProof
+      </button>
+      <button
+        type="button"
+        data-testid="ws-reboot-ops"
+        onClick={() => onSwitch('reboot-ops')}
+        className={`rounded-md py-1 font-medium transition-colors ${
+          isReboot
+            ? 'bg-[var(--cd-selected)] text-[var(--cd-text)]'
+            : 'text-[var(--cd-muted)] hover:text-[var(--cd-text)]'
+        }`}
+      >
+        Reboot Ops
+      </button>
+    </div>
+  );
+}
 
-      <div className="flex items-center gap-2 border-b border-[var(--cd-border)] px-3 pb-3">
+function SignalProofSidebarBody({
+  projects,
+  milestones,
+  activeNav,
+  needsInputCount,
+  onSelectNav,
+  onOpenModal,
+}: {
+  projects: Project[];
+  milestones: Milestone[];
+  activeNav: NavFilter;
+  needsInputCount: number;
+  onSelectNav: (nav: NavFilter) => void;
+  onOpenModal: (modal: 'quick_create' | 'palette' | 'new_milestone') => void;
+}) {
+  return (
+    <>
+      <div className="flex items-center gap-2 border-b border-[var(--cd-border)] px-3 py-3">
         <button
           type="button"
-          onClick={() => setActiveModal('quick_create')}
+          onClick={() => onOpenModal('quick_create')}
           className="cd-btn-secondary flex flex-1 items-center justify-between gap-2"
           title="New Issue (C)"
         >
@@ -150,7 +247,7 @@ export function Sidebar() {
         </button>
         <button
           type="button"
-          onClick={() => setActiveModal('palette')}
+          onClick={() => onOpenModal('palette')}
           className="cd-btn-secondary flex w-9 items-center justify-center !px-0"
           title="Command Palette (Cmd+K)"
           aria-label="Open command palette"
@@ -169,7 +266,7 @@ export function Sidebar() {
                 key={item.id}
                 type="button"
                 data-testid={item.testId}
-                onClick={() => setActiveNav(item.id)}
+                onClick={() => onSelectNav(item.id)}
                 className={`flex h-9 w-full items-center gap-2.5 rounded-lg px-3 text-[13.5px] transition-colors ${
                   active
                     ? 'bg-[var(--cd-selected)] font-medium text-[var(--cd-text)]'
@@ -202,7 +299,7 @@ export function Sidebar() {
             <button
               type="button"
               data-testid="btn-new-milestone"
-              onClick={() => setActiveModal('new_milestone')}
+              onClick={() => onOpenModal('new_milestone')}
               className="flex h-7 items-center gap-1 rounded-md border border-[var(--cd-border)] bg-[var(--cd-surface)] px-2.5 text-[12px] font-medium text-[var(--cd-text)] hover:bg-[var(--cd-hover)]"
             >
               <Plus className="h-3.5 w-3.5" />
@@ -216,33 +313,116 @@ export function Sidebar() {
                 project={proj}
                 milestones={milestones.filter((m) => m.project_id === proj.id)}
                 activeNav={activeNav}
-                onSelectNav={setActiveNav}
+                onSelectNav={onSelectNav}
               />
             ))}
           </div>
         </div>
       </nav>
+    </>
+  );
+}
 
-      <div className="border-t border-[var(--cd-border)] p-3">
-        <button
-          type="button"
-          data-testid="btn-theme-toggle"
-          onClick={toggleTheme}
-          className="cd-btn-secondary flex w-full items-center justify-between"
-        >
-          <span className="flex items-center gap-2">
-            {theme === 'light' ? (
-              <Sun className="h-4 w-4 text-[var(--cd-muted)]" />
-            ) : (
-              <Moon className="h-4 w-4 text-[var(--cd-muted)]" />
-            )}
-            <span>{theme === 'light' ? 'Attio Light' : 'Linear Dark'}</span>
-          </span>
-          <span className="rounded bg-[var(--cd-subtle)] px-2 py-0.5 text-[11px] text-[var(--cd-muted)]">
-            {theme === 'light' ? 'Dark' : 'Light'}
-          </span>
-        </button>
+function ThemeToggleFooter({
+  theme,
+  onToggle,
+}: {
+  theme: 'light' | 'dark';
+  onToggle: () => void;
+}) {
+  return (
+    <div className="border-t border-[var(--cd-border)] p-3">
+      <button
+        type="button"
+        data-testid="btn-theme-toggle"
+        onClick={onToggle}
+        className="cd-btn-secondary flex w-full items-center justify-between"
+      >
+        <span className="flex items-center gap-2">
+          {theme === 'light' ? (
+            <Sun className="h-4 w-4 text-[var(--cd-muted)]" />
+          ) : (
+            <Moon className="h-4 w-4 text-[var(--cd-muted)]" />
+          )}
+          <span>{theme === 'light' ? 'Attio Light' : 'Linear Dark'}</span>
+        </span>
+        <span className="rounded bg-[var(--cd-subtle)] px-2 py-0.5 text-[11px] text-[var(--cd-muted)]">
+          {theme === 'light' ? 'Dark' : 'Light'}
+        </span>
+      </button>
+    </div>
+  );
+}
+
+function SidebarHeader({
+  isReboot,
+  wsLetter,
+  wsName,
+  onSwitch,
+}: {
+  isReboot: boolean;
+  wsLetter: string;
+  wsName: string;
+  onSwitch: (slug: 'signalproof' | 'reboot-ops') => void;
+}) {
+  return (
+    <div className="px-3 pt-3 pb-2 space-y-2 border-b border-[var(--cd-border)]">
+      <div className="flex items-center gap-2.5 px-0.5">
+        <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[var(--cd-cta-bg)] text-[12px] font-semibold text-[var(--cd-cta-fg)]">
+          {isReboot ? 'R' : wsLetter}
+        </div>
+        <span className="truncate text-[14px] font-semibold tracking-[-0.01em] text-[var(--cd-text)]">
+          {isReboot ? 'Reboot Ops' : wsName}
+        </span>
       </div>
+      <WorkspaceSwitcher isReboot={isReboot} onSwitch={onSwitch} />
+    </div>
+  );
+}
+
+export function Sidebar() {
+  const workspace = useCommandStore((s) => s.workspace);
+  const projects = useCommandStore((s) => s.projects);
+  const milestones = useCommandStore((s) => s.milestones);
+  const issues = useCommandStore((s) => s.issues);
+  const activeNav = useCommandStore((s) => s.activeNav);
+  const theme = useCommandStore((s) => s.theme);
+  const activeWorkspaceSlug = useCommandStore((s) => s.activeWorkspaceSlug);
+  const rebootTab = useCommandStore((s) => s.rebootTab);
+  const rebootOverview = useCommandStore((s) => s.rebootOverview);
+  const setWorkspaceSlug = useCommandStore((s) => s.setWorkspaceSlug);
+  const setRebootTab = useCommandStore((s) => s.setRebootTab);
+  const setActiveNav = useCommandStore((s) => s.setActiveNav);
+  const setActiveModal = useCommandStore((s) => s.setActiveModal);
+  const toggleTheme = useCommandStore((s) => s.toggleTheme);
+
+  const needsInputCount = issues.reduce((acc, iss) => (iss.needs_user_input ? acc + 1 : acc), 0);
+  const isReboot = activeWorkspaceSlug === 'reboot-ops';
+  const pendingApprovals = rebootOverview?.kpis.pending_approvals ?? 0;
+
+  return (
+    <aside className="flex h-full w-[252px] shrink-0 flex-col border-r border-[var(--cd-border)] bg-[var(--cd-sidebar)] select-none">
+      <SidebarHeader
+        isReboot={isReboot}
+        wsLetter={workspace?.issue_prefix?.[0] ?? 'C'}
+        wsName={workspace?.name ?? 'CommandDesk'}
+        onSwitch={setWorkspaceSlug}
+      />
+
+      {isReboot ? (
+        <RebootNavList activeTab={rebootTab} pendingCount={pendingApprovals} onSelect={setRebootTab} />
+      ) : (
+        <SignalProofSidebarBody
+          projects={projects}
+          milestones={milestones}
+          activeNav={activeNav}
+          needsInputCount={needsInputCount}
+          onSelectNav={setActiveNav}
+          onOpenModal={setActiveModal}
+        />
+      )}
+
+      <ThemeToggleFooter theme={theme} onToggle={toggleTheme} />
     </aside>
   );
 }

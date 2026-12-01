@@ -1,0 +1,630 @@
+use std::path::PathBuf;
+use std::process::Command;
+
+use rusqlite::params;
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+
+use crate::db::{now_iso, AppDatabase};
+use crate::reboot_ops::{self, load_supabase_config, RebootClientRow};
+use crate::reboot_sop::{self, SopCheckpointCard, SopGateItem};
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CompletenessItem {
+    pub key: String,
+    pub label: String,
+    pub category: String,
+    pub present: bool,
+    pub value: Option<String>,
+    pub action_hint: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct OnboardingTaskItem {
+    pub task_key: String,
+    pub owner: String,
+    pub status: String,
+    pub waiting_on: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct HealthAudit {
+    pub overall_status: String,
+    pub have_count: usize,
+    pub missing_count: usize,
+    pub behind_targets: Vec<String>,
+    pub on_target: Vec<String>,
+    pub missing_items: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ClientChatMessage {
+    pub id: String,
+    pub client_key: String,
+    pub role: String,
+    pub body_md: String,
+    pub created_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ClientActionItem {
+    pub id: String,
+    pub lane: String,
+    pub title: String,
+    pub detail: String,
+    pub status: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ClientOpsLanes {
+    pub coo_doing: Vec<ClientActionItem>,
+    pub cro_doing: Vec<ClientActionItem>,
+    pub needs_me: Vec<ClientActionItem>,
+    pub autonomous_no_me: Vec<ClientActionItem>,
+    pub blocked: Vec<ClientActionItem>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ClientProfilePayload {
+    pub mode: String,
+    pub client: RebootClientRow,
+    pub completeness: Vec<CompletenessItem>,
+    pub onboarding_tasks: Vec<OnboardingTaskItem>,
+    pub health_audit: HealthAudit,
+    pub ops_lanes: ClientOpsLanes,
+    pub ads_checkpoints: Vec<SopCheckpointCard>,
+    pub seo_checkpoints: Vec<SopCheckpointCard>,
+    pub ads_gates: Vec<SopGateItem>,
+    pub seo_gates: Vec<SopGateItem>,
+    pub ads_detail: Value,
+    pub ga4: Value,
+    pub clarity: Value,
+    pub chat_history: Vec<ClientChatMessage>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SendChatInput {
+    pub message: String,
+}
+
+fn find_connector_script() -> Option<PathBuf> {
+    for rel in [
+        "scripts/reboot_client_connectors.py",
+        "../scripts/reboot_client_connectors.py",
+        "/Users/kendallreid/dev/signalproof/commanddesk/scripts/reboot_client_connectors.py",
+    ] {
+        let p = PathBuf::from(rel);
+        if p.exists() {
+            return Some(p);
+        }
+    }
+    None
+}
+
+async fn pg_get_rows(base: &str, key: &str, path: &str) -> Option<Vec<Value>> {
+    use tokio::io::AsyncWriteExt;
+    let url = format!("{base}/rest/v1/{path}");
+    let mut child = tokio::process::Command::new("curl")
+        .args(["-sf", "--max-time", "6", "--config", "-", &url])
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .ok()?;
+    if let Some(mut stdin) = child.stdin.take() {
+        let cfg = format!("header = \"apikey: {key}\"\nheader = \"Authorization: Bearer {key}\"\n");
+        let _ = stdin.write_all(cfg.as_bytes()).await;
+    }
+    let out = child.wait_with_output().await.ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    serde_json::from_slice::<Vec<Value>>(&out.stdout).ok()
+}
+
+fn opt_str(v: Option<&Value>, key: &str) -> Option<String> {
+    v?.get(key)
+        .and_then(|x| x.as_str())
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+}
+
+fn invoke_connectors(
+    client_key: &str,
+    customer_id: Option<&str>,
+    ga4_id: Option<&str>,
+    clarity_id: Option<&str>,
+    live: bool,
+) -> (Value, Value, Value) {
+    let mode = if live { "live" } else { "fallback" };
+    if let Some(script) = find_connector_script() {
+        if let Ok(out) = Command::new("python3")
+            .arg(script)
+            .args([
+                "--client",
+                client_key,
+                "--customer-id",
+                customer_id.unwrap_or(""),
+                "--ga4-id",
+                ga4_id.unwrap_or(""),
+                "--clarity-id",
+                clarity_id.unwrap_or(""),
+                "--mode",
+                mode,
+            ])
+            .output()
+        {
+            if out.status.success() {
+                if let Ok(parsed) = serde_json::from_slice::<Value>(&out.stdout) {
+                    return (
+                        parsed.get("ads_detail").cloned().unwrap_or_else(|| json!({})),
+                        parsed.get("ga4").cloned().unwrap_or_else(|| json!({})),
+                        parsed.get("clarity").cloned().unwrap_or_else(|| json!({})),
+                    );
+                }
+            }
+        }
+    }
+    (
+        json!({"connected": false, "status_note": "Connector script unavailable", "rsas": [], "keywords": []}),
+        json!({"connected": false, "status_note": "GA4 connector unavailable"}),
+        json!({"connected": false, "status_note": "Clarity connector unavailable"}),
+    )
+}
+
+fn make_item(key: &str, label: &str, cat: &str, val: Option<String>, hint: &str) -> CompletenessItem {
+    let present = val.is_some();
+    CompletenessItem {
+        key: key.to_string(),
+        label: label.to_string(),
+        category: cat.to_string(),
+        present,
+        value: val,
+        action_hint: if present { "Verified".to_string() } else { hint.to_string() },
+    }
+}
+
+fn build_completeness(
+    client: &RebootClientRow,
+    raw: Option<&Value>,
+    tasks: &[OnboardingTaskItem],
+) -> Vec<CompletenessItem> {
+    let zoom_task = tasks
+        .iter()
+        .find(|t| t.task_key.to_lowercase().contains("zoom") || t.task_key.to_lowercase().contains("kickoff"));
+    let zoom_val = zoom_task.and_then(|t| {
+        if t.status.eq_ignore_ascii_case("done") || t.status.eq_ignore_ascii_case("completed") {
+            Some(format!("{} ({})", t.task_key, t.status))
+        } else {
+            None
+        }
+    });
+
+    vec![
+        make_item("google_ads_customer_id", "Google Ads Customer ID", "Ads", opt_str(raw, "google_ads_customer_id"), "Link Google Ads CID in Leadsie"),
+        make_item("google_ads_conversion_id", "Google Ads Conversion ID", "Tracking", opt_str(raw, "google_ads_conversion_id"), "Configure AW- conversion tag"),
+        make_item("ads_access_landed_at", "Google Ads Access Landed", "Access", opt_str(raw, "ads_access_landed_at"), "Accept MCC link"),
+        make_item("ads_verification_status", "Advertiser Verification", "Compliance", opt_str(raw, "ads_verification_status"), "Start advertiser verification Day 0"),
+        make_item("gbp_access_landed_at", "GBP Manager Access", "SEO/GEO", opt_str(raw, "gbp_access_landed_at"), "Send GBP manager invite"),
+        make_item("gbp_verification_status", "GBP Verification", "SEO/GEO", opt_str(raw, "gbp_verification_status"), "Verify GBP ownership"),
+        make_item("lsa_verification_status", "LSA Verification", "Ads", opt_str(raw, "lsa_verification_status"), "Start LSA background & license check"),
+        make_item("ga4_property_id", "Google Analytics (GA4)", "Analytics", opt_str(raw, "ga4_property_id"), "Connect GA4 property & GTM tag"),
+        make_item("clarity_project_id", "Microsoft Clarity", "Analytics", opt_str(raw, "clarity_project_id"), "Install Clarity project snippet"),
+        make_item("crm_source", "CRM Pipeline Link", "CRM", client.crm_source.clone(), "Connect Reboot CRM or GHL"),
+        make_item("contract_drive_url", "Signed Contract URL", "Onboarding", opt_str(raw, "contract_drive_url"), "Attach DocuSeal PDF"),
+        make_item("goal", "Cycle Goal Documented", "Pacing", client.goal_window.clone(), "Set 30-day inspection target"),
+        make_item("zoom_kickoff", "Kickoff / Zoom Setup", "Onboarding", zoom_val, "Schedule & confirm kickoff Zoom call"),
+    ]
+}
+
+fn build_health_audit(client: &RebootClientRow, completeness: &[CompletenessItem]) -> HealthAudit {
+    let have_count = completeness.iter().filter(|c| c.present).count();
+    let missing_items: Vec<String> = completeness.iter().filter(|c| !c.present).map(|c| c.label.clone()).collect();
+    let missing_count = missing_items.len();
+
+    let mut behind_targets = Vec::new();
+    let mut on_target = Vec::new();
+    if let Some(pace) = client.pace_pct {
+        if pace >= 90.0 {
+            on_target.push(format!("Inspection pace at {pace:.0}% (target >= 90%)"));
+        } else {
+            behind_targets.push(format!("Inspection pace at {pace:.0}% (behind 90% target)"));
+        }
+    } else {
+        behind_targets.push("Inspection pace unavailable (missing goal or CRM actuals)".to_string());
+    }
+    if client.monte_carlo.hit_goal_prob_pct >= 70.0 {
+        on_target.push(format!("Monte Carlo P(hit goal) {:.0}%", client.monte_carlo.hit_goal_prob_pct));
+    } else {
+        behind_targets.push(format!("Monte Carlo P(hit goal) {:.0}% (< 70%)", client.monte_carlo.hit_goal_prob_pct));
+    }
+
+    let overall_status = if client.health == "At risk" || missing_count > 6 {
+        "At Risk"
+    } else if client.health == "On pace" && missing_count <= 2 {
+        "Healthy"
+    } else {
+        "Needs Attention"
+    }
+    .to_string();
+
+    HealthAudit {
+        overall_status,
+        have_count,
+        missing_count,
+        behind_targets,
+        on_target,
+        missing_items,
+    }
+}
+
+fn fallback_onboarding_tasks(client_key: &str) -> Vec<OnboardingTaskItem> {
+    vec![
+        OnboardingTaskItem {
+            task_key: "kickoff_zoom_setup".to_string(),
+            owner: "Kendall".to_string(),
+            status: if client_key == "sns-roofing" { "done" } else { "pending" }.to_string(),
+            waiting_on: if client_key == "sns-roofing" { None } else { Some("Roofer calendar confirm".to_string()) },
+        },
+        OnboardingTaskItem {
+            task_key: "leadsie_access_bundle".to_string(),
+            owner: "COO".to_string(),
+            status: "done".to_string(),
+            waiting_on: None,
+        },
+    ]
+}
+
+fn item(id: &str, lane: &str, title: String, detail: String, status: &str) -> ClientActionItem {
+    ClientActionItem {
+        id: id.to_string(),
+        lane: lane.to_string(),
+        title,
+        detail,
+        status: status.to_string(),
+    }
+}
+
+fn collect_gate_lanes(
+    gates: &[SopGateItem],
+    needs_me: &mut Vec<ClientActionItem>,
+    blocked: &mut Vec<ClientActionItem>,
+    auto: &mut Vec<ClientActionItem>,
+) {
+    for g in gates {
+        if g.status == "awaiting_gate" {
+            needs_me.push(item(&g.id, "SOP Gate", g.title.clone(), g.hard_stop_reason.clone(), "Needs Kendall"));
+        } else if g.status == "blocked" {
+            blocked.push(item(&g.id, "SOP Gate", g.title.clone(), g.hard_stop_reason.clone(), "Blocked"));
+        } else if g.status == "ready_readonly" || g.status == "approved" {
+            auto.push(item(&g.id, "SOP", g.title.clone(), g.hard_stop_reason.clone(), &g.status));
+        }
+    }
+}
+
+fn collect_task_lanes(
+    tasks: &[OnboardingTaskItem],
+    needs_me: &mut Vec<ClientActionItem>,
+    blocked: &mut Vec<ClientActionItem>,
+    auto: &mut Vec<ClientActionItem>,
+) {
+    for t in tasks {
+        let is_done = t.status.eq_ignore_ascii_case("done") || t.status.eq_ignore_ascii_case("completed");
+        if t.status.eq_ignore_ascii_case("blocked") || t.waiting_on.is_some() {
+            blocked.push(item(&t.task_key, "Onboarding", t.task_key.clone(), format!("Waiting on: {}", t.waiting_on.as_deref().unwrap_or("unblock")), "Blocked"));
+        } else if !is_done && t.owner.to_lowercase().contains("kendall") {
+            needs_me.push(item(&t.task_key, "Task", t.task_key.clone(), format!("Owner: {}", t.owner), &t.status));
+        } else {
+            auto.push(item(&t.task_key, "Onboarding", t.task_key.clone(), format!("Owner: {} · {}", t.owner, t.status), &t.status));
+        }
+    }
+}
+
+fn build_ops_lanes(
+    client: &RebootClientRow,
+    tasks: &[OnboardingTaskItem],
+    ads_gates: &[SopGateItem],
+    seo_gates: &[SopGateItem],
+    approvals: &reboot_ops::RebootApprovalsPayload,
+    coo: &reboot_ops::RebootCooPayload,
+) -> ClientOpsLanes {
+    let mut needs_me = Vec::new();
+    let mut blocked = Vec::new();
+    let mut autonomous_no_me = Vec::new();
+
+    for a in approvals.approvals.iter().filter(|a| a.client_key == client.client_id) {
+        if a.ui_state == "Needs Kendall" {
+            needs_me.push(item(&a.id, "Approval", a.kind.clone(), a.explanation.clone(), "Needs Kendall"));
+        } else if a.ui_state == "Stale" {
+            blocked.push(item(&a.id, "Approval", a.kind.clone(), "Approval expired/stale".to_string(), "Stale"));
+        }
+    }
+    collect_gate_lanes(ads_gates, &mut needs_me, &mut blocked, &mut autonomous_no_me);
+    collect_gate_lanes(seo_gates, &mut needs_me, &mut blocked, &mut autonomous_no_me);
+    collect_task_lanes(tasks, &mut needs_me, &mut blocked, &mut autonomous_no_me);
+
+    for hb in coo.heartbeats.iter().filter(|h| h.is_incident && h.job.contains(&client.client_id)) {
+        blocked.push(item(&hb.job, "Heartbeat", hb.job.clone(), format!("Status: {}", hb.last_status), "Incident"));
+    }
+
+    let mut coo_doing: Vec<ClientActionItem> = coo
+        .agents
+        .iter()
+        .filter(|a| a.side.eq_ignore_ascii_case("COO"))
+        .take(4)
+        .map(|a| item(&a.key, "COO Agent", a.name.clone(), format!("{} ({})", a.role, a.mode), &a.mode))
+        .collect();
+    for r in approvals.agent_runs.iter().filter(|r| r.client_key.as_deref() == Some(&client.client_id)).take(2) {
+        coo_doing.push(item(&r.id, "Run", r.agent_key.clone(), r.summary.clone(), &r.status));
+    }
+
+    let cro_doing = vec![
+        item(
+            "cro-crm",
+            "CRO Pipeline",
+            format!("CRM: {}", client.crm_source.as_deref().unwrap_or("Not connected")),
+            format!(
+                "Leads: {} · Inspections: {} · Signed: {}",
+                client.leads.map(|v| format!("{v:.0}")).unwrap_or_else(|| "—".into()),
+                client.inspections.map(|v| format!("{v:.0}")).unwrap_or_else(|| "—".into()),
+                client.signed.map(|v| format!("{v:.0}")).unwrap_or_else(|| "—".into()),
+            ),
+            &client.health,
+        ),
+        item(
+            "cro-mc",
+            "CRO Forecast",
+            format!("MC P(Hit Goal): {:.0}%", client.monte_carlo.hit_goal_prob_pct),
+            format!("Median P50 {:.1} inspections ({})", client.monte_carlo.p50_inspections, client.monte_carlo.risk_band),
+            &client.monte_carlo.risk_band,
+        ),
+    ];
+
+    ClientOpsLanes {
+        coo_doing,
+        cro_doing,
+        needs_me,
+        autonomous_no_me,
+        blocked,
+    }
+}
+
+fn query_chat_history(db: &AppDatabase, client_key: &str) -> Vec<ClientChatMessage> {
+    db.with_conn(|conn| {
+        let mut stmt = conn
+            .prepare("SELECT id, client_key, role, body_md, created_at FROM reboot_client_chat WHERE client_key = ?1 ORDER BY created_at ASC LIMIT 50")
+            .map_err(|e| e.to_string())?;
+        let rows = stmt
+            .query_map(params![client_key], |r| {
+                Ok(ClientChatMessage {
+                    id: r.get(0)?,
+                    client_key: r.get(1)?,
+                    role: r.get(2)?,
+                    body_md: r.get(3)?,
+                    created_at: r.get(4)?,
+                })
+            })
+            .map_err(|e| e.to_string())?
+            .filter_map(Result::ok)
+            .collect();
+        Ok(rows)
+    })
+    .unwrap_or_default()
+}
+
+async fn fetch_live_client_and_tasks(
+    client_key: &str,
+    is_live: bool,
+) -> (Option<Value>, Vec<OnboardingTaskItem>) {
+    let mut raw_client: Option<Value> = None;
+    let mut tasks = fallback_onboarding_tasks(client_key);
+    if !is_live {
+        return (raw_client, tasks);
+    }
+    let Some(cfg) = load_supabase_config() else {
+        return (raw_client, tasks);
+    };
+    if let Some(rows) = pg_get_rows(&cfg.ops_url, &cfg.ops_key, &format!("clients?client_id=eq.{client_key}&select=*")).await {
+        raw_client = rows.into_iter().next();
+    }
+    if let Some(t_rows) = pg_get_rows(&cfg.ops_url, &cfg.ops_key, &format!("onboarding_tasks?client_key=eq.{client_key}&select=task_key,owner,status,waiting_on")).await {
+        if !t_rows.is_empty() {
+            tasks = t_rows
+                .into_iter()
+                .map(|t| OnboardingTaskItem {
+                    task_key: opt_str(Some(&t), "task_key").unwrap_or_default(),
+                    owner: opt_str(Some(&t), "owner").unwrap_or_else(|| "Reboot".to_string()),
+                    status: opt_str(Some(&t), "status").unwrap_or_else(|| "pending".to_string()),
+                    waiting_on: opt_str(Some(&t), "waiting_on"),
+                })
+                .collect();
+        }
+    }
+    (raw_client, tasks)
+}
+
+pub async fn get_client_profile(db: &AppDatabase, client_key: &str) -> Result<ClientProfilePayload, (u16, String)> {
+    let overview = reboot_ops::get_overview(db).await;
+    let client = overview
+        .clients
+        .into_iter()
+        .find(|c| c.client_id == client_key)
+        .ok_or_else(|| (404, format!("client {client_key} not found")))?;
+
+    let is_live = overview.mode == "live";
+    let (raw_client, tasks) = fetch_live_client_and_tasks(client_key, is_live).await;
+
+    let sops = reboot_sop::list_sops(db, &[client_key.to_string()]).map_err(|e| (500, e))?;
+    let approvals = reboot_ops::get_approvals(db).await;
+    let coo = reboot_ops::get_coo().await;
+    let completeness = build_completeness(&client, raw_client.as_ref(), &tasks);
+    let health_audit = build_health_audit(&client, &completeness);
+    let ads_gates: Vec<SopGateItem> = sops.gates.iter().filter(|g| g.client_key == client_key && g.sop_kind == "ads").cloned().collect();
+    let seo_gates: Vec<SopGateItem> = sops.gates.iter().filter(|g| g.client_key == client_key && g.sop_kind == "seo").cloned().collect();
+    let ops_lanes = build_ops_lanes(&client, &tasks, &ads_gates, &seo_gates, &approvals, &coo);
+
+    let cid = opt_str(raw_client.as_ref(), "google_ads_customer_id");
+    let ga4_id = opt_str(raw_client.as_ref(), "ga4_property_id");
+    let clarity_id = opt_str(raw_client.as_ref(), "clarity_project_id");
+    let (ads_detail, ga4, clarity) = invoke_connectors(
+        client_key,
+        cid.as_deref(),
+        ga4_id.as_deref(),
+        clarity_id.as_deref(),
+        is_live,
+    );
+
+    Ok(ClientProfilePayload {
+        mode: overview.mode,
+        client,
+        completeness,
+        onboarding_tasks: tasks,
+        health_audit,
+        ops_lanes,
+        ads_checkpoints: sops.checkpoints.iter().filter(|c| c.client_key == client_key && c.sop_kind == "ads").cloned().collect(),
+        seo_checkpoints: sops.checkpoints.iter().filter(|c| c.client_key == client_key && c.sop_kind == "seo").cloned().collect(),
+        ads_gates,
+        seo_gates,
+        ads_detail,
+        ga4,
+        clarity,
+        chat_history: query_chat_history(db, client_key),
+    })
+}
+
+fn generate_grounded_reply(profile: &ClientProfilePayload, query: &str) -> String {
+    let q = query.to_lowercase();
+    let name = &profile.client.display_name;
+
+    if q.contains("zoom") || q.contains("kickoff") || q.contains("onboarding") {
+        let zoom_tasks: Vec<String> = profile
+            .onboarding_tasks
+            .iter()
+            .map(|t| format!("- `{}`: **{}** (owner: {}{})", t.task_key, t.status, t.owner, t.waiting_on.as_deref().map(|w| format!(", waiting on: {w}")).unwrap_or_default()))
+            .collect();
+        return if zoom_tasks.is_empty() {
+            format!("**{name} — Zoom / Onboarding:** No `onboarding_tasks` rows found yet; Kickoff Zoom is marked **Missing**.")
+        } else {
+            format!("**{name} — Zoom & Onboarding Status:**\n{}", zoom_tasks.join("\n"))
+        };
+    }
+
+    if q.contains("headline") || q.contains("rsa") || q.contains("ad ") || q.contains("ads") {
+        let count = profile.ads_detail.get("rsas").and_then(|v| v.as_array()).map(|a| a.len()).unwrap_or(0);
+        let note = profile.ads_detail.get("status_note").and_then(|v| v.as_str()).unwrap_or("Unavailable");
+        return format!("**{name} — Google Ads & Headlines:** {note}. Active RSAs loaded: **{count}**.");
+    }
+
+    if q.contains("keyword") || q.contains("search") {
+        let kw_count = profile.ads_detail.get("keywords").and_then(|v| v.as_array()).map(|a| a.len()).unwrap_or(0);
+        let note = profile.ads_detail.get("status_note").and_then(|v| v.as_str()).unwrap_or("Unavailable");
+        return format!("**{name} — Keyword Report:** {note}. Keywords loaded: **{kw_count}**.");
+    }
+
+    if q.contains("ga4") || q.contains("analytics") || q.contains("clarity") {
+        let ga4_ok = profile.ga4.get("connected").and_then(|v| v.as_bool()).unwrap_or(false);
+        let clr_ok = profile.clarity.get("connected").and_then(|v| v.as_bool()).unwrap_or(false);
+        return format!(
+            "**{name} — Website Analytics:**\n- GA4: **{}** ({})\n- Microsoft Clarity: **{}** ({})",
+            if ga4_ok { "Connected" } else { "Not connected" },
+            profile.ga4.get("status_note").and_then(|v| v.as_str()).unwrap_or("—"),
+            if clr_ok { "Connected" } else { "Not connected" },
+            profile.clarity.get("status_note").and_then(|v| v.as_str()).unwrap_or("—"),
+        );
+    }
+
+    if q.contains("need") || q.contains("blocked") || q.contains("coo") || q.contains("cro") {
+        let l = &profile.ops_lanes;
+        return format!(
+            "**{name} — COO / CRO & Action Lanes:**\n- **Needs Me ({})**: {}\n- **Blocked ({})**: {}\n- **Doesn't Need Me ({})** | **COO Doing ({})** | **CRO Doing ({})**",
+            l.needs_me.len(),
+            l.needs_me.iter().map(|i| i.title.as_str()).collect::<Vec<_>>().join(", "),
+            l.blocked.len(),
+            l.blocked.iter().map(|i| i.title.as_str()).collect::<Vec<_>>().join(", "),
+            l.autonomous_no_me.len(),
+            l.coo_doing.len(),
+            l.cro_doing.len(),
+        );
+    }
+
+    let a = &profile.health_audit;
+    let missing_str = if a.missing_items.is_empty() { "None".to_string() } else { a.missing_items.join(", ") };
+    let behind_str = if a.behind_targets.is_empty() { "None".to_string() } else { a.behind_targets.join("; ") };
+    let on_str = if a.on_target.is_empty() { "None".to_string() } else { a.on_target.join("; ") };
+    format!(
+        "**{name} — Full Health Audit: {}**\n- Have: **{}** items | Missing: **{}** ({})\n- On target: {}\n- Behind / Attention: {}",
+        a.overall_status, a.have_count, a.missing_count, missing_str, on_str, behind_str
+    )
+}
+
+pub async fn send_client_chat(
+    db: &AppDatabase,
+    client_key: &str,
+    input: SendChatInput,
+) -> Result<Vec<ClientChatMessage>, (u16, String)> {
+    let trimmed = input.message.trim();
+    if trimmed.is_empty() {
+        return Err((400, "message cannot be empty".to_string()));
+    }
+    let profile = get_client_profile(db, client_key).await?;
+    let reply = generate_grounded_reply(&profile, trimmed);
+    let ts = now_iso();
+
+    db.with_conn(|conn| {
+        conn.execute(
+            "INSERT INTO reboot_client_chat (id, client_key, role, body_md, created_at) VALUES (?1, ?2, 'user', ?3, ?4)",
+            params![uuid::Uuid::new_v4().to_string(), client_key, trimmed, ts],
+        )
+        .map_err(|e| e.to_string())?;
+        conn.execute(
+            "INSERT INTO reboot_client_chat (id, client_key, role, body_md, created_at) VALUES (?1, ?2, 'assistant', ?3, ?4)",
+            params![uuid::Uuid::new_v4().to_string(), client_key, reply, now_iso()],
+        )
+        .map_err(|e| e.to_string())?;
+        Ok(())
+    })
+    .map_err(|e| (500, e))?;
+
+    Ok(query_chat_history(db, client_key))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn client_profile_have_missing_and_chat_audit() {
+        std::env::set_var("COMMANDDESK_REBOOT_FORCE_FALLBACK", "1");
+        let dir = std::env::temp_dir().join(format!("cd_prof_{}", uuid::Uuid::new_v4()));
+        let db = AppDatabase::open_at(&dir.join("test.db")).unwrap();
+
+        let profile = get_client_profile(&db, "sns-roofing").await.unwrap();
+        assert!(!profile.completeness.is_empty());
+        assert_eq!(profile.ads_checkpoints.len(), 5);
+        assert!(!profile.ops_lanes.coo_doing.is_empty());
+        assert!(!profile.ops_lanes.cro_doing.is_empty());
+        assert!(!profile.ops_lanes.needs_me.is_empty());
+
+        let msgs = send_client_chat(
+            &db,
+            "sns-roofing",
+            SendChatInput { message: "Did you set up the Zoom?".into() },
+        )
+        .await
+        .unwrap();
+        assert_eq!(msgs.len(), 2);
+        assert!(msgs[1].body_md.contains("kickoff_zoom_setup"));
+
+        let audit_msgs = send_client_chat(
+            &db,
+            "sns-roofing",
+            SendChatInput { message: "Audit it — what are we missing?".into() },
+        )
+        .await
+        .unwrap();
+        assert_eq!(audit_msgs.len(), 4);
+        assert!(audit_msgs[3].body_md.contains("Full Health Audit"));
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

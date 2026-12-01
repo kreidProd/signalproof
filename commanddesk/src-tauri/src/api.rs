@@ -25,6 +25,9 @@ use crate::models::{
     AddCommentInput, KillswitchInput, LogAgentRunInput, SaveIssueInput, SaveMilestoneInput,
     SaveProjectInput,
 };
+use crate::reboot_ops::{self, DecideApprovalInput};
+use crate::reboot_profile::{self, SendChatInput};
+use crate::reboot_sop::{self, CaptureCheckpointInput, DecideSopGateInput, RunReadonlyInput};
 use crate::repo::{self, IssueFilter};
 use crate::{telemetry, triage};
 
@@ -73,6 +76,18 @@ pub fn build_router_with_state(state: AppState) -> Router {
         .route("/api/agent-runs", get(list_agent_runs_handler).post(log_agent_run_handler))
         .route("/api/ops/telemetry", get(telemetry_handler))
         .route("/api/ops/killswitch", post(killswitch_handler))
+        .route("/api/reboot/overview", get(reboot_overview_handler))
+        .route("/api/reboot/sops", get(reboot_sops_handler))
+        .route("/api/reboot/sops/run-readonly", post(reboot_sop_run_handler))
+        .route("/api/reboot/sops/gate-decide", post(reboot_sop_decide_handler))
+        .route("/api/reboot/sops/capture-checkpoint", post(reboot_sop_capture_handler))
+        .route("/api/reboot/coo", get(reboot_coo_handler))
+        .route("/api/reboot/cro", get(reboot_cro_handler))
+        .route("/api/reboot/approvals", get(reboot_approvals_handler))
+        .route("/api/reboot/approvals/:id/decide", post(reboot_approval_decide_handler))
+        .route("/api/reboot/monte-carlo", get(reboot_monte_carlo_handler))
+        .route("/api/reboot/clients/:client_key/profile", get(reboot_client_profile_handler))
+        .route("/api/reboot/clients/:client_key/chat", post(reboot_client_chat_handler))
         .route("/api/import/linear", post(import_linear_handler))
         .route("/api/internal/refresh", post(internal_refresh_handler))
         .route("/api/events", get(events_handler))
@@ -391,5 +406,116 @@ async fn mcp_handler(State(state): State<AppState>, Json(req): Json<Value>) -> R
     match outcome.response {
         Some(resp) => Json(resp).into_response(),
         None => StatusCode::NO_CONTENT.into_response(),
+    }
+}
+
+fn status_err(code: u16, msg: String) -> Response {
+    let st = StatusCode::from_u16(code).unwrap_or(StatusCode::BAD_REQUEST);
+    (st, Json(json!({ "error": msg }))).into_response()
+}
+
+async fn reboot_overview_handler(State(state): State<AppState>) -> Response {
+    Json(reboot_ops::get_overview(&state.db).await).into_response()
+}
+
+async fn reboot_sops_handler(State(state): State<AppState>) -> Response {
+    let overview = reboot_ops::get_overview(&state.db).await;
+    let keys: Vec<String> = overview.clients.into_iter().map(|c| c.client_id).collect();
+    match reboot_sop::list_sops(&state.db, &keys) {
+        Ok(payload) => Json(payload).into_response(),
+        Err(e) => api_err(e),
+    }
+}
+
+async fn reboot_sop_run_handler(
+    State(state): State<AppState>,
+    Json(input): Json<RunReadonlyInput>,
+) -> Response {
+    match reboot_sop::run_readonly_stage(&state.db, input) {
+        Ok(gate) => {
+            notify_sync(&state.tx);
+            Json(gate).into_response()
+        }
+        Err((code, msg)) => status_err(code, msg),
+    }
+}
+
+async fn reboot_sop_decide_handler(
+    State(state): State<AppState>,
+    Json(input): Json<DecideSopGateInput>,
+) -> Response {
+    match reboot_sop::decide_sop_gate(&state.db, input) {
+        Ok(gate) => {
+            notify_sync(&state.tx);
+            Json(gate).into_response()
+        }
+        Err((code, msg)) => status_err(code, msg),
+    }
+}
+
+async fn reboot_sop_capture_handler(
+    State(state): State<AppState>,
+    Json(input): Json<CaptureCheckpointInput>,
+) -> Response {
+    match reboot_sop::capture_checkpoint(&state.db, input) {
+        Ok(cp) => {
+            notify_sync(&state.tx);
+            Json(cp).into_response()
+        }
+        Err((code, msg)) => status_err(code, msg),
+    }
+}
+
+async fn reboot_coo_handler() -> Response {
+    Json(reboot_ops::get_coo().await).into_response()
+}
+
+async fn reboot_cro_handler() -> Response {
+    Json(reboot_ops::get_cro().await).into_response()
+}
+
+async fn reboot_approvals_handler(State(state): State<AppState>) -> Response {
+    Json(reboot_ops::get_approvals(&state.db).await).into_response()
+}
+
+async fn reboot_approval_decide_handler(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Json(input): Json<DecideApprovalInput>,
+) -> Response {
+    match reboot_ops::decide_approval(&state.db, &id, input).await {
+        Ok(res) => {
+            notify_sync(&state.tx);
+            Json(res).into_response()
+        }
+        Err((code, msg)) => status_err(code, msg),
+    }
+}
+
+async fn reboot_monte_carlo_handler(State(state): State<AppState>) -> Response {
+    Json(reboot_ops::get_monte_carlo_report(&state.db).await).into_response()
+}
+
+async fn reboot_client_profile_handler(
+    State(state): State<AppState>,
+    Path(client_key): Path<String>,
+) -> Response {
+    match reboot_profile::get_client_profile(&state.db, &client_key).await {
+        Ok(payload) => Json(payload).into_response(),
+        Err((code, msg)) => status_err(code, msg),
+    }
+}
+
+async fn reboot_client_chat_handler(
+    State(state): State<AppState>,
+    Path(client_key): Path<String>,
+    Json(input): Json<SendChatInput>,
+) -> Response {
+    match reboot_profile::send_client_chat(&state.db, &client_key, input).await {
+        Ok(msgs) => {
+            notify_sync(&state.tx);
+            Json(msgs).into_response()
+        }
+        Err((code, msg)) => status_err(code, msg),
     }
 }

@@ -1,6 +1,8 @@
 import { invoke } from '@tauri-apps/api/core';
 import type {
   BootstrapPayload,
+  ClientChatMessage,
+  ClientProfilePayload,
   Comment,
   Issue,
   IssueDetail,
@@ -8,6 +10,13 @@ import type {
   Killswitches,
   Milestone,
   MilestoneStatus,
+  RebootApprovalsPayload,
+  RebootCooPayload,
+  RebootCroPayload,
+  RebootOverviewPayload,
+  RebootSopsPayload,
+  SopCheckpointCard,
+  SopGateItem,
   TelemetryPayload,
   TriageResult,
 } from '../types/domain';
@@ -154,6 +163,82 @@ export const api = {
     return transport('update_killswitches', { input: patch }, '/api/ops/killswitch', {
       method: 'POST',
       body: JSON.stringify(patch),
+    });
+  },
+
+  getRebootOverview(): Promise<RebootOverviewPayload> {
+    return httpRequest('/api/reboot/overview');
+  },
+
+  getRebootSops(): Promise<RebootSopsPayload> {
+    return httpRequest('/api/reboot/sops');
+  },
+
+  runSopReadonly(input: {
+    client_key: string;
+    sop_kind: 'ads' | 'seo';
+    stage_key: string;
+  }): Promise<SopGateItem> {
+    return httpRequest('/api/reboot/sops/run-readonly', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  },
+
+  decideSopGate(input: {
+    client_key: string;
+    sop_kind: 'ads' | 'seo';
+    stage_key: string;
+    verdict: 'approve' | 'block';
+    note?: string;
+  }): Promise<SopGateItem> {
+    return httpRequest('/api/reboot/sops/gate-decide', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  },
+
+  captureSopCheckpoint(input: {
+    client_key: string;
+    sop_kind: 'ads' | 'seo';
+    checkpoint_key: string;
+  }): Promise<SopCheckpointCard> {
+    return httpRequest('/api/reboot/sops/capture-checkpoint', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  },
+
+  getRebootCoo(): Promise<RebootCooPayload> {
+    return httpRequest('/api/reboot/coo');
+  },
+
+  getRebootCro(): Promise<RebootCroPayload> {
+    return httpRequest('/api/reboot/cro');
+  },
+
+  getRebootApprovals(): Promise<RebootApprovalsPayload> {
+    return httpRequest('/api/reboot/approvals');
+  },
+
+  decideRebootApproval(
+    approvalId: string,
+    input: { action_hash: string; verdict: 'approve' | 'decline'; reason?: string },
+  ): Promise<{ id: string; status: string; ui_state: string; decided_at: string; mode: string }> {
+    return httpRequest(`/api/reboot/approvals/${encodeURIComponent(approvalId)}/decide`, {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  },
+
+  getRebootClientProfile(clientKey: string): Promise<ClientProfilePayload> {
+    return httpRequest(`/api/reboot/clients/${encodeURIComponent(clientKey)}/profile`);
+  },
+
+  sendClientChat(clientKey: string, message: string): Promise<ClientChatMessage[]> {
+    return httpRequest(`/api/reboot/clients/${encodeURIComponent(clientKey)}/chat`, {
+      method: 'POST',
+      body: JSON.stringify({ message }),
     });
   },
 };
