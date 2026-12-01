@@ -1,0 +1,21 @@
+{
+    admin off
+}
+
+:80 {
+    header {
+        X-Content-Type-Options nosniff
+        X-Frame-Options DENY
+        Referrer-Policy no-referrer
+        -Server
+    }
+
+    handle /r/* {
+        header X-Robots-Tag "noindex, nofollow"
+        reverse_proxy control-plane:8080
+    }
+
+    handle {
+        reverse_proxy control-plane:8080
+    }
+}
