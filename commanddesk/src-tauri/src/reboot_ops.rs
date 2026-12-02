@@ -460,7 +460,7 @@ pub fn is_excluded_client(client_key: &str) -> bool {
 
 pub fn clean_client_display_name(client_id: &str, raw_name: &str) -> String {
     if client_id.eq_ignore_ascii_case("paula-hartley-clayton") {
-        return "The 212".to_string();
+        return "The 121".to_string();
     }
     let stripped = raw_name.split(" (").next().unwrap_or(raw_name).trim();
     if stripped.is_empty() {
@@ -1344,7 +1344,7 @@ mod tests {
         assert!(!is_excluded_client("paula-hartley-clayton"));
         assert_eq!(
             clean_client_display_name("paula-hartley-clayton", "paula-hartley-clayton"),
-            "The 212"
+            "The 121"
         );
         assert_eq!(
             clean_client_display_name("sns-roofing", "S&S Roofing & Construction (Seth Hopkins, Texarkana)"),
