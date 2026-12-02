@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { useCommandStore } from '../../store/useCommandStore';
 import type { SopGateItem } from '../../types/domain';
 import { CheckpointStrip } from './CheckpointStrip';
-import { SopGateStepper, TrackingTickBar } from './RebootPrimitives';
+import { NeedsKendallBell, SopGateStepper, TrackingTickBar } from './RebootPrimitives';
 import { ScorecardTable } from './ScorecardTable';
 
 const PILL_MAP: Record<string, { label: string; border: string; fg: string }> = {
@@ -266,6 +266,34 @@ function deriveSopViewData(
   };
 }
 
+function deriveSopProgress(gates: SopGateItem[], approvedCount: number) {
+  const fallback = [
+    { label: 'Account & Pixel', status: 'pending' as const },
+    { label: 'CallRail Whisper', status: 'pending' as const },
+    { label: 'Proof Gate', status: 'pending' as const },
+    { label: 'Live Launch', status: 'pending' as const },
+  ];
+  const steps =
+    gates.length > 0
+      ? gates.slice(0, 4).map((g) => ({
+          label: g.title,
+          status:
+            g.status === 'approved'
+              ? ('done' as const)
+              : g.status === 'awaiting_gate' || g.status === 'ready_readonly' || g.status === 'running_readonly'
+                ? ('current' as const)
+                : ('pending' as const),
+        }))
+      : fallback;
+  const total = gates.length || 4;
+  const pct = gates.length > 0 ? Math.round((approvedCount / gates.length) * 100) : 0;
+  return {
+    steps,
+    uptime: `${approvedCount}/${total} gates cleared (${pct}%)`,
+    inactiveFrom: approvedCount >= total && gates.length > 0 ? undefined : Math.max(2, Math.round((pct / 100) * 48)),
+  };
+}
+
 export function RebootSopView({ sopKind }: { sopKind: 'ads' | 'seo' }) {
   const overview = useCommandStore((s) => s.rebootOverview);
   const sops = useCommandStore((s) => s.rebootSops);
@@ -283,55 +311,62 @@ export function RebootSopView({ sopKind }: { sopKind: 'ads' | 'seo' }) {
     }
   }, [clients, selectedRebootClient, selectRebootClient]);
 
-  const v = deriveSopViewData(clients, selectedRebootClient, sops, sopKind);
+  const v = deriveSopProgress(
+    clients.length ? deriveSopViewData(clients, selectedRebootClient, sops, sopKind).gates : [],
+    clients.length ? deriveSopViewData(clients, selectedRebootClient, sops, sopKind).approvedCount : 0,
+  );
+  const viewData = deriveSopViewData(clients, selectedRebootClient, sops, sopKind);
 
   return (
-    <div className="flex-1 overflow-y-auto p-4 pb-8 md:p-6 space-y-6" data-testid={`reboot-sop-${sopKind}`}>
-      <SopHeader
-        clientName={v.clientName}
-        market={v.market}
-        sopKind={sopKind}
-        capturedCount={v.capturedCount}
-        checkpointTotal={v.checkpoints.length || 5}
-        approvedCount={v.approvedCount}
-        gateTotal={v.gates.length}
-        clients={clients}
-        activeClient={v.activeClient}
-        onSelectClient={(id) => selectRebootClient(id)}
-      />
+    <div className="flex-1 overflow-y-auto p-4 pb-16 md:p-6 md:pb-16 space-y-6" data-testid={`reboot-sop-${sopKind}`}>
+      <div className="flex items-start justify-between gap-2">
+        <div className="flex-1">
+          <SopHeader
+            clientName={viewData.clientName}
+            market={viewData.market}
+            sopKind={sopKind}
+            capturedCount={viewData.capturedCount}
+            checkpointTotal={viewData.checkpoints.length || 5}
+            approvedCount={viewData.approvedCount}
+            gateTotal={viewData.gates.length}
+            clients={clients}
+            activeClient={viewData.activeClient}
+            onSelectClient={(id) => selectRebootClient(id)}
+          />
+        </div>
+        <NeedsKendallBell />
+      </div>
 
       <div className="divide-y divide-[var(--cd-border)] overflow-hidden rounded-xl border border-[var(--cd-border)] bg-[var(--cd-surface)] shadow-[var(--cd-shadow-card)]">
         <div className="p-4">
-          <SopGateStepper
-            steps={[
-              { label: 'Account & Pixel', status: 'done' },
-              { label: 'CallRail Whisper', status: 'done' },
-              { label: 'Proof Gate', status: 'current' },
-              { label: 'Live Launch', status: 'pending' },
-            ]}
-          />
+          <SopGateStepper steps={v.steps} />
         </div>
         <div className="p-4">
-          <TrackingTickBar label="CallRail + Google Ads Conversion Signal · 90d" uptime="99.4% verified" />
+          <TrackingTickBar
+            label="SOP Gate Progress"
+            uptime={v.uptime}
+            inactiveFrom={v.inactiveFrom}
+            dips={[]}
+          />
         </div>
       </div>
 
       <CheckpointStrip
-        checkpoints={v.checkpoints}
+        checkpoints={viewData.checkpoints}
         selectedKey={selectedCheckpoint}
         onSelect={setSelectedCheckpoint}
-        onCapture={(cpKey) => void captureSopCheckpoint(v.activeClient, sopKind, cpKey)}
+        onCapture={(cpKey) => void captureSopCheckpoint(viewData.activeClient, sopKind, cpKey)}
       />
 
       <WorkByPhaseTable
         sopKind={sopKind}
-        gates={v.gates}
-        approvedCount={v.approvedCount}
-        onRunReadonly={(stageKey) => void runSopReadonly(v.activeClient, sopKind, stageKey)}
-        onDecide={(stageKey, verdict) => void decideSopGate(v.activeClient, sopKind, stageKey, verdict)}
+        gates={viewData.gates}
+        approvedCount={viewData.approvedCount}
+        onRunReadonly={(stageKey) => void runSopReadonly(viewData.activeClient, sopKind, stageKey)}
+        onDecide={(stageKey, verdict) => void decideSopGate(viewData.activeClient, sopKind, stageKey, verdict)}
       />
 
-      <ScorecardTable rows={v.scorecard} />
+      <ScorecardTable rows={viewData.scorecard} />
     </div>
   );
 }
