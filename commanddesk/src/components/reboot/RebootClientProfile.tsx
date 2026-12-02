@@ -179,6 +179,13 @@ function ActionQueueTab({
   );
 }
 
+function deriveLaunchDate(clientId: string, goalWindow: string | null | undefined): string {
+  const saved = localStorage.getItem(`reboot:launchDate:${clientId}`);
+  if (saved) return saved;
+  const m = goalWindow?.match(/\d{4}-\d{2}-\d{2}/);
+  return m ? m[0] : new Date().toISOString().slice(0, 10);
+}
+
 function formatShortDate(baseIso: string, days: number): string {
   const d = new Date(`${baseIso}T00:00:00`);
   if (Number.isNaN(d.getTime())) return '—';
@@ -308,11 +315,11 @@ export function RebootClientProfile() {
 
   const clients = overview ? overview.clients : [];
   const activeKey = selectedClient ?? clients[0]?.client_id ?? 'sns-roofing';
-  const [launchDate, setLaunchDate] = useState(() => localStorage.getItem(`reboot:launchDate:${activeKey}`) ?? '2026-11-01');
+  const [launchDate, setLaunchDate] = useState(() => deriveLaunchDate(activeKey, profile?.client.goal_window));
 
   useEffect(() => {
-    setLaunchDate(localStorage.getItem(`reboot:launchDate:${activeKey}`) ?? '2026-11-01');
-  }, [activeKey]);
+    setLaunchDate(deriveLaunchDate(activeKey, profile?.client.goal_window));
+  }, [activeKey, profile?.client.goal_window]);
 
   useEffect(() => {
     if (!profile || profile.client.client_id !== activeKey) {
