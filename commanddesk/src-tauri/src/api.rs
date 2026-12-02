@@ -8,7 +8,7 @@ use axum::http::{header, HeaderValue, Method, StatusCode};
 use axum::middleware::{self, Next};
 use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post};
+use axum::routing::{get, patch, post};
 use axum::{Json, Router};
 use futures_util::stream::Stream;
 use serde::Deserialize;
@@ -26,10 +26,13 @@ use crate::models::{
     AddCommentInput, KillswitchInput, LogAgentRunInput, SaveIssueInput, SaveMilestoneInput,
     SaveProjectInput,
 };
+use crate::passkey_auth::{self, LoginFinishInput, RegisterFinishInput, RegisterStartInput};
+use crate::reboot_intel;
 use crate::reboot_ml::{self, ApplyMlReportInput, SaveMlWeightsInput, SimulateMlInput, StartMlRunInput};
 use crate::reboot_ops::{self, DecideApprovalInput};
 use crate::reboot_profile::{self, SendChatInput};
 use crate::reboot_sop::{self, CaptureCheckpointInput, DecideSopGateInput, RunReadonlyInput};
+use crate::reboot_vps;
 use crate::repo::{self, IssueFilter};
 use crate::{telemetry, triage};
 
@@ -69,7 +72,39 @@ pub fn resolve_bind_ip() -> [u8; 4] {
     }
 }
 
-async fn bearer_auth_middleware(req: Request, next: Next) -> Response {
+fn is_public_auth_path(path: &str) -> bool {
+    matches!(
+        path,
+        "/api/health"
+            | "/api/auth/passkey/status"
+            | "/api/auth/passkey/login/start"
+            | "/api/auth/passkey/login/finish"
+    )
+}
+
+fn extract_bearer_or_query_token(req: &Request) -> Option<String> {
+    if let Some(tok) = req
+        .headers()
+        .get(header::AUTHORIZATION)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|s| s.strip_prefix("Bearer "))
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+    {
+        return Some(tok);
+    }
+    req.uri().query().and_then(|q| {
+        q.split('&')
+            .find_map(|pair| pair.strip_prefix("token=").map(|v| v.trim().to_string()))
+            .filter(|s| !s.is_empty())
+    })
+}
+
+async fn bearer_auth_middleware(
+    State(state): State<AppState>,
+    req: Request,
+    next: Next,
+) -> Response {
     let Ok(expected) = std::env::var("COMMANDDESK_API_TOKEN") else {
         return next.run(req).await;
     };
@@ -78,22 +113,14 @@ async fn bearer_auth_middleware(req: Request, next: Next) -> Response {
         return next.run(req).await;
     }
     let path = req.uri().path();
-    let is_protected = (path.starts_with("/api/") && path != "/api/health") || path == "/mcp";
+    let is_protected = (path.starts_with("/api/") && !is_public_auth_path(path)) || path == "/mcp";
     if !is_protected || req.method() == Method::OPTIONS {
         return next.run(req).await;
     }
-    let header_ok = req
-        .headers()
-        .get(header::AUTHORIZATION)
-        .and_then(|v| v.to_str().ok())
-        .and_then(|s| s.strip_prefix("Bearer "))
-        .is_some_and(|tok| tok.trim() == expected);
-    let query_ok = req
-        .uri()
-        .query()
-        .is_some_and(|q| q.split('&').any(|pair| pair == format!("token={expected}")));
-    if header_ok || query_ok {
-        return next.run(req).await;
+    if let Some(tok) = extract_bearer_or_query_token(&req) {
+        if tok == expected || passkey_auth::is_valid_session(&state.db, &tok) {
+            return next.run(req).await;
+        }
     }
     (StatusCode::UNAUTHORIZED, Json(json!({ "error": "unauthorized" }))).into_response()
 }
@@ -106,8 +133,14 @@ pub fn build_router(db: AppDatabase) -> Router {
 }
 
 pub fn build_router_with_state(state: AppState) -> Router {
+    let auth_state = state.clone();
     let api = Router::new()
         .route("/api/health", get(health_handler))
+        .route("/api/auth/passkey/status", get(passkey_status_handler))
+        .route("/api/auth/passkey/register/start", post(passkey_register_start_handler))
+        .route("/api/auth/passkey/register/finish", post(passkey_register_finish_handler))
+        .route("/api/auth/passkey/login/start", post(passkey_login_start_handler))
+        .route("/api/auth/passkey/login/finish", post(passkey_login_finish_handler))
         .route("/api/bootstrap", get(bootstrap_handler))
         .route("/api/projects", get(list_projects_handler).post(save_project_handler))
         .route("/api/milestones", get(list_milestones_handler).post(save_milestone_handler))
@@ -126,6 +159,11 @@ pub fn build_router_with_state(state: AppState) -> Router {
         .route("/api/reboot/sops/capture-checkpoint", post(reboot_sop_capture_handler))
         .route("/api/reboot/coo", get(reboot_coo_handler))
         .route("/api/reboot/cro", get(reboot_cro_handler))
+        .route("/api/reboot/intel", get(reboot_intel_handler))
+        .route(
+            "/api/reboot/notification-rules/:trigger_key",
+            patch(reboot_toggle_notification_rule_handler),
+        )
         .route("/api/reboot/approvals", get(reboot_approvals_handler))
         .route("/api/reboot/approvals/:id/decide", post(reboot_approval_decide_handler))
         .route("/api/reboot/monte-carlo", get(reboot_monte_carlo_handler))
@@ -139,12 +177,15 @@ pub fn build_router_with_state(state: AppState) -> Router {
         .route("/api/reboot/ml/simulate", post(reboot_ml_simulate_handler))
         .route("/api/reboot/ml/keywords", get(reboot_ml_keywords_handler))
         .route("/api/reboot/ml/bigquery", get(reboot_ml_bigquery_handler))
+        .route("/api/reboot/vps/jobs", get(reboot_vps_jobs_handler))
+        .route("/api/reboot/vps/jobs/:unit/trigger", post(reboot_vps_trigger_handler))
+        .route("/api/reboot/vps/jobs/:unit/logs", get(reboot_vps_logs_handler))
         .route("/api/import/linear", post(import_linear_handler))
         .route("/api/internal/refresh", post(internal_refresh_handler))
         .route("/api/events", get(events_handler))
         .route("/mcp", post(mcp_handler))
         .with_state(state)
-        .layer(middleware::from_fn(bearer_auth_middleware))
+        .layer(middleware::from_fn_with_state(auth_state, bearer_auth_middleware))
         .layer(localhost_cors());
 
     attach_static_fallback(api)
@@ -493,6 +534,7 @@ async fn reboot_sop_run_handler(
 ) -> Response {
     match reboot_sop::run_readonly_stage(&state.db, input) {
         Ok(gate) => {
+            reboot_ops::invalidate_reboot_cache();
             notify_sync(&state.tx);
             Json(gate).into_response()
         }
@@ -506,6 +548,7 @@ async fn reboot_sop_decide_handler(
 ) -> Response {
     match reboot_sop::decide_sop_gate(&state.db, input) {
         Ok(gate) => {
+            reboot_ops::invalidate_reboot_cache();
             notify_sync(&state.tx);
             Json(gate).into_response()
         }
@@ -519,6 +562,7 @@ async fn reboot_sop_capture_handler(
 ) -> Response {
     match reboot_sop::capture_checkpoint(&state.db, input) {
         Ok(cp) => {
+            reboot_ops::invalidate_reboot_cache();
             notify_sync(&state.tx);
             Json(cp).into_response()
         }
@@ -534,6 +578,30 @@ async fn reboot_cro_handler() -> Response {
     Json(reboot_ops::get_cro().await).into_response()
 }
 
+#[derive(Debug, Deserialize)]
+struct ToggleRuleInput {
+    enabled: bool,
+}
+
+async fn reboot_intel_handler() -> Response {
+    Json(reboot_intel::get_intel().await).into_response()
+}
+
+async fn reboot_toggle_notification_rule_handler(
+    State(state): State<AppState>,
+    Path(trigger_key): Path<String>,
+    Json(input): Json<ToggleRuleInput>,
+) -> Response {
+    match reboot_intel::toggle_notification_rule(&trigger_key, input.enabled).await {
+        Ok(rule) => {
+            reboot_intel::invalidate_intel_cache();
+            notify_sync(&state.tx);
+            Json(rule).into_response()
+        }
+        Err((code, msg)) => status_err(code.as_u16(), msg),
+    }
+}
+
 async fn reboot_approvals_handler(State(state): State<AppState>) -> Response {
     Json(reboot_ops::get_approvals(&state.db).await).into_response()
 }
@@ -545,6 +613,7 @@ async fn reboot_approval_decide_handler(
 ) -> Response {
     match reboot_ops::decide_approval(&state.db, &id, input).await {
         Ok(res) => {
+            reboot_ops::invalidate_reboot_cache();
             notify_sync(&state.tx);
             Json(res).into_response()
         }
@@ -644,6 +713,91 @@ async fn reboot_ml_keywords_handler(Query(q): Query<MlStatusQuery>) -> Response 
 
 async fn reboot_ml_bigquery_handler() -> Response {
     Json(reboot_ml::get_bq_diagnostics().await).into_response()
+}
+
+#[derive(Debug, Deserialize)]
+pub struct VpsLogsQuery {
+    pub lines: Option<usize>,
+}
+
+async fn reboot_vps_jobs_handler() -> Response {
+    let payload = tokio::task::spawn_blocking(reboot_vps::list_vps_jobs)
+        .await
+        .unwrap_or_else(|_| reboot_vps::VpsJobsPayload {
+            host: "reboot-ops-vm".to_string(),
+            available: false,
+            synced_at: String::new(),
+            jobs: Vec::new(),
+        });
+    Json(payload).into_response()
+}
+
+async fn reboot_vps_trigger_handler(
+    State(state): State<AppState>,
+    Path(unit): Path<String>,
+) -> Response {
+    match tokio::task::spawn_blocking(move || reboot_vps::trigger_vps_job(&unit)).await {
+        Ok(Ok(res)) => {
+            notify_sync(&state.tx);
+            Json(res).into_response()
+        }
+        Ok(Err((code, msg))) => status_err(code, msg),
+        Err(e) => status_err(500, format!("task join error: {e}")),
+    }
+}
+
+async fn reboot_vps_logs_handler(
+    Path(unit): Path<String>,
+    Query(q): Query<VpsLogsQuery>,
+) -> Response {
+    let lines = q.lines.unwrap_or(40);
+    match tokio::task::spawn_blocking(move || reboot_vps::get_vps_job_logs(&unit, lines)).await {
+        Ok(Ok(payload)) => Json(payload).into_response(),
+        Ok(Err((code, msg))) => status_err(code, msg),
+        Err(e) => status_err(500, format!("task join error: {e}")),
+    }
+}
+
+async fn passkey_status_handler(State(state): State<AppState>) -> Response {
+    Json(passkey_auth::get_status(&state.db)).into_response()
+}
+
+async fn passkey_register_start_handler(
+    State(state): State<AppState>,
+    input: Option<Json<RegisterStartInput>>,
+) -> Response {
+    let label = input.and_then(|Json(v)| v.label);
+    match passkey_auth::start_register(&state.db, label) {
+        Ok(payload) => Json(payload).into_response(),
+        Err((code, msg)) => status_err(code, msg),
+    }
+}
+
+async fn passkey_register_finish_handler(
+    State(state): State<AppState>,
+    Json(input): Json<RegisterFinishInput>,
+) -> Response {
+    match passkey_auth::finish_register(&state.db, input) {
+        Ok(payload) => Json(payload).into_response(),
+        Err((code, msg)) => status_err(code, msg),
+    }
+}
+
+async fn passkey_login_start_handler(State(state): State<AppState>) -> Response {
+    match passkey_auth::start_login(&state.db) {
+        Ok(payload) => Json(payload).into_response(),
+        Err((code, msg)) => status_err(code, msg),
+    }
+}
+
+async fn passkey_login_finish_handler(
+    State(state): State<AppState>,
+    Json(input): Json<LoginFinishInput>,
+) -> Response {
+    match passkey_auth::finish_login(&state.db, input) {
+        Ok(payload) => Json(payload).into_response(),
+        Err((code, msg)) => status_err(code, msg),
+    }
 }
 
 #[cfg(test)]

@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
-type ConnectorTuple = (Value, Value, Value);
+type ConnectorTuple = (Value, Value, Value, Value);
 type ConnectorCacheMap = HashMap<String, (Instant, ConnectorTuple)>;
 
 static CONNECTOR_CACHE: OnceLock<Mutex<ConnectorCacheMap>> = OnceLock::new();
@@ -86,6 +86,7 @@ pub struct ClientProfilePayload {
     pub ads_detail: Value,
     pub ga4: Value,
     pub clarity: Value,
+    pub bing: Value,
     pub chat_history: Vec<ClientChatMessage>,
 }
 
@@ -141,6 +142,7 @@ async fn run_connector_cmd(
     customer_id: Option<&str>,
     ga4_id: Option<&str>,
     clarity_id: Option<&str>,
+    bing_site: Option<&str>,
     mode: &str,
 ) -> ConnectorTuple {
     let Some(script) = find_connector_script() else {
@@ -157,6 +159,8 @@ async fn run_connector_cmd(
             ga4_id.unwrap_or(""),
             "--clarity-id",
             clarity_id.unwrap_or(""),
+            "--bing-site",
+            bing_site.unwrap_or(""),
             "--mode",
             mode,
         ])
@@ -173,6 +177,7 @@ async fn run_connector_cmd(
             parsed.get("ads_detail").cloned().unwrap_or_else(|| json!({})),
             parsed.get("ga4").cloned().unwrap_or_else(|| json!({})),
             parsed.get("clarity").cloned().unwrap_or_else(|| json!({})),
+            parsed.get("bing").cloned().unwrap_or_else(|| json!({})),
         ),
         Err(_) => fallback_empty_connectors(),
     }
@@ -183,6 +188,7 @@ async fn invoke_connectors(
     customer_id: Option<&str>,
     ga4_id: Option<&str>,
     clarity_id: Option<&str>,
+    bing_site: Option<&str>,
     live: bool,
 ) -> ConnectorTuple {
     let mode = if live { "live" } else { "fallback" };
@@ -197,7 +203,7 @@ async fn invoke_connectors(
             }
         }
     }
-    let result = run_connector_cmd(client_key, customer_id, ga4_id, clarity_id, mode).await;
+    let result = run_connector_cmd(client_key, customer_id, ga4_id, clarity_id, bing_site, mode).await;
     if live {
         let map = CONNECTOR_CACHE.get_or_init(|| Mutex::new(HashMap::new()));
         if let Ok(mut guard) = map.lock() {
@@ -207,11 +213,12 @@ async fn invoke_connectors(
     result
 }
 
-fn fallback_empty_connectors() -> (Value, Value, Value) {
+fn fallback_empty_connectors() -> ConnectorTuple {
     (
         json!({"connected": false, "status_note": "Connector script unavailable", "rsas": [], "keywords": []}),
         json!({"connected": false, "status_note": "GA4 connector unavailable"}),
         json!({"connected": false, "status_note": "Clarity connector unavailable"}),
+        json!({"connected": false, "status_note": "Bing Webmaster connector unavailable"}),
     )
 }
 
@@ -253,6 +260,7 @@ fn build_completeness(
         make_item("lsa_verification_status", "LSA Verification", "Ads", opt_str(raw, "lsa_verification_status"), "Start LSA background & license check"),
         make_item("ga4_property_id", "Google Analytics (GA4)", "Analytics", opt_str(raw, "ga4_property_id"), "Connect GA4 property & GTM tag"),
         make_item("clarity_project_id", "Microsoft Clarity", "Analytics", opt_str(raw, "clarity_project_id"), "Install Clarity project snippet"),
+        make_item("bing_site_url", "Bing Webmaster Tools", "Analytics", opt_str(raw, "bing_site_url").or_else(|| opt_str(raw, "website_url")), "Verify site URL in Bing Webmaster"),
         make_item("crm_source", "CRM Pipeline Link", "CRM", client.crm_source.clone(), "Connect Reboot CRM or GHL"),
         make_item("contract_drive_url", "Signed Contract URL", "Onboarding", opt_str(raw, "contract_drive_url"), "Attach DocuSeal PDF"),
         make_item("goal", "Cycle Goal Documented", "Pacing", client.goal_window.clone(), "Set 30-day inspection target"),
@@ -512,11 +520,13 @@ pub async fn get_client_profile(db: &AppDatabase, client_key: &str) -> Result<Cl
     let cid = opt_str(raw_client.as_ref(), "google_ads_customer_id");
     let ga4_id = opt_str(raw_client.as_ref(), "ga4_property_id");
     let clarity_id = opt_str(raw_client.as_ref(), "clarity_project_id");
-    let (ads_detail, ga4, clarity) = invoke_connectors(
+    let bing_site = opt_str(raw_client.as_ref(), "bing_site_url").or_else(|| opt_str(raw_client.as_ref(), "website_url"));
+    let (ads_detail, ga4, clarity, bing) = invoke_connectors(
         client_key,
         cid.as_deref(),
         ga4_id.as_deref(),
         clarity_id.as_deref(),
+        bing_site.as_deref(),
         is_live,
     )
     .await;
@@ -535,8 +545,27 @@ pub async fn get_client_profile(db: &AppDatabase, client_key: &str) -> Result<Cl
         ads_detail,
         ga4,
         clarity,
+        bing,
         chat_history: query_chat_history(db, client_key),
     })
+}
+
+fn analytics_note(v: &Value) -> &str {
+    v.get("status_note").and_then(Value::as_str).unwrap_or("—")
+}
+
+fn format_analytics_reply(profile: &ClientProfilePayload) -> String {
+    let name = &profile.client.display_name;
+    let status = |v: &Value| if v.get("connected").and_then(Value::as_bool).unwrap_or(false) { "Connected" } else { "Not connected" };
+    format!(
+        "**{name} — Website Analytics:**\n- GA4: **{}** ({})\n- Microsoft Clarity: **{}** ({})\n- Bing Webmaster: **{}** ({})",
+        status(&profile.ga4),
+        analytics_note(&profile.ga4),
+        status(&profile.clarity),
+        analytics_note(&profile.clarity),
+        status(&profile.bing),
+        analytics_note(&profile.bing),
+    )
 }
 
 fn generate_grounded_reply(profile: &ClientProfilePayload, query: &str) -> String {
@@ -568,16 +597,8 @@ fn generate_grounded_reply(profile: &ClientProfilePayload, query: &str) -> Strin
         return format!("**{name} — Keyword Report:** {note}. Keywords loaded: **{kw_count}**.");
     }
 
-    if q.contains("ga4") || q.contains("analytics") || q.contains("clarity") {
-        let ga4_ok = profile.ga4.get("connected").and_then(|v| v.as_bool()).unwrap_or(false);
-        let clr_ok = profile.clarity.get("connected").and_then(|v| v.as_bool()).unwrap_or(false);
-        return format!(
-            "**{name} — Website Analytics:**\n- GA4: **{}** ({})\n- Microsoft Clarity: **{}** ({})",
-            if ga4_ok { "Connected" } else { "Not connected" },
-            profile.ga4.get("status_note").and_then(|v| v.as_str()).unwrap_or("—"),
-            if clr_ok { "Connected" } else { "Not connected" },
-            profile.clarity.get("status_note").and_then(|v| v.as_str()).unwrap_or("—"),
-        );
+    if q.contains("ga4") || q.contains("analytics") || q.contains("clarity") || q.contains("bing") {
+        return format_analytics_reply(profile);
     }
 
     if q.contains("need") || q.contains("blocked") || q.contains("coo") || q.contains("cro") {
@@ -604,6 +625,168 @@ fn generate_grounded_reply(profile: &ClientProfilePayload, query: &str) -> Strin
     )
 }
 
+fn join_titles(items: &[ClientActionItem]) -> String {
+    if items.is_empty() {
+        return "None".to_string();
+    }
+    items
+        .iter()
+        .map(|i| i.title.as_str())
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+fn summarize_gates(gates: &[SopGateItem]) -> String {
+    if gates.is_empty() {
+        return "None".to_string();
+    }
+    gates
+        .iter()
+        .map(|g| format!("{} [{}]", g.title, g.status))
+        .collect::<Vec<_>>()
+        .join("; ")
+}
+
+fn build_ops_chat_context(profile: &ClientProfilePayload) -> String {
+    let a = &profile.health_audit;
+    let tasks: String = profile
+        .onboarding_tasks
+        .iter()
+        .map(|t| format!("{}:{}", t.task_key, t.status))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let history: String = profile
+        .chat_history
+        .iter()
+        .rev()
+        .take(6)
+        .collect::<Vec<_>>()
+        .into_iter()
+        .rev()
+        .map(|m| format!("{}: {}", m.role, m.body_md))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let ga4_ok = profile.ga4.get("connected").and_then(Value::as_bool).unwrap_or(false);
+    let clr_ok = profile.clarity.get("connected").and_then(Value::as_bool).unwrap_or(false);
+    let bing_ok = profile.bing.get("connected").and_then(Value::as_bool).unwrap_or(false);
+    let ads_note = profile.ads_detail.get("status_note").and_then(Value::as_str).unwrap_or("Unavailable");
+
+    format!(
+        "Client: {} ({})\nHealth: {} (Have {}, Missing {}: {})\nOn target: {}\nBehind: {}\nOnboarding: {}\nAds SOP gates: {}\nSEO SOP gates: {}\nNeeds Me: {}\nBlocked: {}\nCOO Doing: {}\nCRO Doing: {}\nGA4 connected: {} | Clarity connected: {} | Bing connected: {} | Ads note: {}\nRecent chat:\n{}",
+        profile.client.display_name,
+        profile.client.client_id,
+        a.overall_status,
+        a.have_count,
+        a.missing_count,
+        a.missing_items.join(", "),
+        a.on_target.join("; "),
+        a.behind_targets.join("; "),
+        tasks,
+        summarize_gates(&profile.ads_gates),
+        summarize_gates(&profile.seo_gates),
+        join_titles(&profile.ops_lanes.needs_me),
+        join_titles(&profile.ops_lanes.blocked),
+        join_titles(&profile.ops_lanes.coo_doing),
+        join_titles(&profile.ops_lanes.cro_doing),
+        ga4_ok,
+        clr_ok,
+        bing_ok,
+        ads_note,
+        history
+    )
+}
+
+fn parse_gemini_text(body: &Value) -> Option<String> {
+    let parts = body
+        .get("candidates")
+        .and_then(Value::as_array)?
+        .first()?
+        .get("content")?
+        .get("parts")?
+        .as_array()?;
+    let text = parts
+        .iter()
+        .filter_map(|p| p.get("text").and_then(Value::as_str))
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .collect::<Vec<_>>()
+        .join("\n");
+    if text.is_empty() {
+        None
+    } else {
+        Some(text)
+    }
+}
+
+fn classify_gemini_http_error(status: u16) -> &'static str {
+    match status {
+        402 => "ERR_BILLING_DEPLETED",
+        429 => "ERR_RATE_LIMITED",
+        401 | 403 => "ERR_AUTH_UNAUTHORIZED",
+        408 | 504 => "ERR_NETWORK_TIMEOUT",
+        _ => "ERR_UNKNOWN",
+    }
+}
+
+async fn call_gemini_ops_chat(
+    profile: &ClientProfilePayload,
+    user_msg: &str,
+) -> Result<String, &'static str> {
+    if std::env::var("COMMANDDESK_REBOOT_FORCE_FALLBACK").ok().as_deref() == Some("1") {
+        return Err("ERR_CONFIG_MISSING");
+    }
+    let api_key = std::env::var("GEMINI_API_KEY")
+        .map_err(|_| "ERR_CONFIG_MISSING")?
+        .trim()
+        .to_string();
+    if api_key.is_empty() {
+        return Err("ERR_CONFIG_MISSING");
+    }
+    let model = std::env::var("COMMANDDESK_GEMINI_MODEL")
+        .ok()
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or_else(|| "gemini-2.5-flash".to_string());
+    let url = format!(
+        "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
+    );
+    let system_prompt = format!(
+        "You are Reboot Media's CommandDesk Ops Assistant. Answer concisely using ONLY the grounded client context below. If a metric or item is missing, state that clearly without inventing numbers.\n\n{}",
+        build_ops_chat_context(profile)
+    );
+    let payload = json!({
+        "systemInstruction": { "parts": [{ "text": system_prompt }] },
+        "contents": [{ "role": "user", "parts": [{ "text": user_msg }] }],
+        "generationConfig": { "temperature": 0.2, "maxOutputTokens": 700 }
+    });
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(20))
+        .build()
+        .map_err(|_| "ERR_NETWORK_TIMEOUT")?;
+    let res = client.post(url).json(&payload).send().await.map_err(|_| {
+        eprintln!("[ops_chat] client={} code=ERR_NETWORK_TIMEOUT", profile.client.client_id);
+        "ERR_NETWORK_TIMEOUT"
+    })?;
+    let status = res.status();
+    if !status.is_success() {
+        let code = classify_gemini_http_error(status.as_u16());
+        eprintln!(
+            "[ops_chat] client={} code={} http={}",
+            profile.client.client_id,
+            code,
+            status.as_u16()
+        );
+        return Err(code);
+    }
+    let body: Value = res.json().await.map_err(|_| {
+        eprintln!("[ops_chat] client={} code=ERR_UNKNOWN parse_error", profile.client.client_id);
+        "ERR_UNKNOWN"
+    })?;
+    parse_gemini_text(&body).ok_or_else(|| {
+        eprintln!("[ops_chat] client={} code=ERR_UNKNOWN empty_text", profile.client.client_id);
+        "ERR_UNKNOWN"
+    })
+}
+
 pub async fn send_client_chat(
     db: &AppDatabase,
     client_key: &str,
@@ -614,7 +797,14 @@ pub async fn send_client_chat(
         return Err((400, "message cannot be empty".to_string()));
     }
     let profile = get_client_profile(db, client_key).await?;
-    let reply = generate_grounded_reply(&profile, trimmed);
+    let reply = match call_gemini_ops_chat(&profile, trimmed).await {
+        Ok(ai_reply) => ai_reply,
+        Err("ERR_CONFIG_MISSING") => generate_grounded_reply(&profile, trimmed),
+        Err(code) => format!(
+            "{}\n\n_Fallback ({code}) — see journalctl -u commanddesk_",
+            generate_grounded_reply(&profile, trimmed)
+        ),
+    };
     let ts = now_iso();
 
     db.with_conn(|conn| {
@@ -673,5 +863,29 @@ mod tests {
         assert!(audit_msgs[3].body_md.contains("Full Health Audit"));
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn parses_gemini_chat_response() {
+        let valid = json!({
+            "candidates": [{
+                "content": { "parts": [{ "text": "S&S is on track." }, { "text": "Next: verify 7d check-in." }] }
+            }]
+        });
+        assert_eq!(
+            parse_gemini_text(&valid).as_deref(),
+            Some("S&S is on track.\nNext: verify 7d check-in.")
+        );
+        let empty = json!({ "candidates": [{ "content": { "parts": [{ "text": "   " }] } }] });
+        assert_eq!(parse_gemini_text(&empty), None);
+    }
+
+    #[test]
+    fn classifies_gemini_http_errors() {
+        assert_eq!(classify_gemini_http_error(402), "ERR_BILLING_DEPLETED");
+        assert_eq!(classify_gemini_http_error(429), "ERR_RATE_LIMITED");
+        assert_eq!(classify_gemini_http_error(401), "ERR_AUTH_UNAUTHORIZED");
+        assert_eq!(classify_gemini_http_error(504), "ERR_NETWORK_TIMEOUT");
+        assert_eq!(classify_gemini_http_error(500), "ERR_UNKNOWN");
     }
 }

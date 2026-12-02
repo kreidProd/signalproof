@@ -16,6 +16,7 @@ import {
   Megaphone,
   Moon,
   Plus,
+  Radar,
   Search,
   SquarePen,
   Sun,
@@ -50,6 +51,7 @@ const REBOOT_TABS: { id: RebootTab; label: string; icon: typeof Layers }[] = [
   { id: 'seo_sop', label: 'SEO / GEO SOP', icon: Globe },
   { id: 'coo', label: 'COO Desk', icon: Briefcase },
   { id: 'cro', label: 'CRO Desk', icon: BarChart3 },
+  { id: 'intel', label: 'Intel & Research', icon: Radar },
   { id: 'ml_optimizer', label: 'ML Optimizer', icon: Cpu },
   { id: 'approvals', label: 'Approvals & Runs', icon: CheckSquare },
 ];
@@ -415,7 +417,7 @@ export function Sidebar() {
         <RebootNavList activeTab={rebootTab} pendingCount={pendingApprovals} onSelect={setRebootTab} />
       ) : (
         <SignalProofSidebarBody
-          projects={projects}
+          projects={projects.filter((p) => p.workspace_id !== 'ws-reboot')}
           milestones={milestones}
           activeNav={activeNav}
           needsInputCount={needsInputCount}

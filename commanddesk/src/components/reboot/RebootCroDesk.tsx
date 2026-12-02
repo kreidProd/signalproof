@@ -1,6 +1,140 @@
 import { useCommandStore } from '../../store/useCommandStore';
 import { LoadingState } from '@/components/ui';
-import { formatPct, formatUsd, KpiCard, ModePill, SectionHeader } from './RebootPrimitives';
+import { formatCount, formatPct, formatUsd, KpiCard, ModePill, SectionHeader } from './RebootPrimitives';
+import { summarizeClientSop } from './sopCoupling';
+
+function CroClientConversionTable() {
+  const overview = useCommandStore((s) => s.rebootOverview);
+  const sops = useCommandStore((s) => s.rebootSops);
+  const approvals = useCommandStore((s) => s.rebootApprovals);
+  const selectClient = useCommandStore((s) => s.selectRebootClient);
+  const clients = (overview?.clients ?? []).filter((c) => c.active);
+
+  return (
+    <div
+      data-testid="cro-client-conversion"
+      className="rounded-xl border border-[var(--cd-border)] bg-[var(--cd-surface)] p-4"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 className="text-[13.5px] font-semibold text-[var(--cd-text)]">
+            Client Conversion & Retention Health
+          </h2>
+          <p className="text-[11.5px] text-[var(--cd-muted)]">
+            Active client unit economics paired with Ads & SEO/GEO SOP delivery progress.
+          </p>
+        </div>
+        <span className="font-mono text-[11px] text-[var(--cd-muted)]">
+          {clients.length} active
+        </span>
+      </div>
+      <div className="mt-3 overflow-x-auto">
+        <table className="w-full min-w-[720px] border-collapse text-left text-[12.5px]">
+          <thead>
+            <tr className="border-b border-[var(--cd-border)] text-[11.5px] text-[var(--cd-muted)]">
+              <th className="py-2 pr-3">Client</th>
+              <th className="py-2 pr-3">Spend</th>
+              <th className="py-2 pr-3">Leads</th>
+              <th className="py-2 pr-3">Insp / Goal</th>
+              <th className="py-2 pr-3">Signed</th>
+              <th className="py-2 pr-3">CPI</th>
+              <th className="py-2 pr-3">MC P(Goal)</th>
+              <th className="py-2 pr-3">SOP %</th>
+              <th className="py-2">Checkpoints</th>
+            </tr>
+          </thead>
+          <tbody>
+            {clients.map((c) => {
+              const summary = summarizeClientSop(c.client_id, sops, approvals);
+              const totalGates = summary.adsTotal + summary.seoTotal;
+              const doneGates = summary.adsDone + summary.seoDone;
+              const sopPct = totalGates > 0 ? (doneGates / totalGates) * 100 : 0;
+              return (
+                <tr key={c.client_id} className="h-11 border-b border-[var(--cd-border)] last:border-b-0">
+                  <td className="py-2 pr-3">
+                    <button
+                      type="button"
+                      onClick={() => selectClient(c.client_id, 'client_profile')}
+                      className="font-medium text-[var(--cd-text)] hover:underline text-left"
+                    >
+                      {c.display_name}
+                    </button>
+                  </td>
+                  <td className="py-2 pr-3 font-mono tabular-nums">{formatUsd(c.spend)}</td>
+                  <td className="py-2 pr-3 font-mono tabular-nums">{formatCount(c.leads)}</td>
+                  <td className="py-2 pr-3 font-mono tabular-nums">
+                    {formatCount(c.inspections)} / {formatCount(c.goal_target)}
+                  </td>
+                  <td className="py-2 pr-3 font-mono tabular-nums">{formatCount(c.signed)}</td>
+                  <td className="py-2 pr-3 font-mono tabular-nums">{formatUsd(c.cost_per_inspection)}</td>
+                  <td className="py-2 pr-3 font-mono tabular-nums text-emerald-500">
+                    {formatPct(c.monte_carlo?.hit_goal_prob_pct)}
+                  </td>
+                  <td className="py-2 pr-3 font-mono tabular-nums">{formatPct(sopPct)}</td>
+                  <td className="py-2 font-mono tabular-nums text-[var(--cd-muted)]">
+                    {summary.checkpointsDone}/{summary.checkpointsTotal}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+function CroIntelWatchCard() {
+  const intel = useCommandStore((s) => s.rebootIntel);
+  const setTab = useCommandStore((s) => s.setRebootTab);
+  const jobs = (intel?.research_jobs ?? []).slice(0, 2);
+  const win = intel?.working_lessons[0];
+  const watch = intel?.not_working_lessons[0];
+
+  return (
+    <div
+      data-testid="cro-intel-watch"
+      className="rounded-xl border border-[var(--cd-border)] bg-[var(--cd-surface)] p-4 space-y-3"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 className="text-[13.5px] font-semibold text-[var(--cd-text)]">
+            Google & Market Intel Feed
+          </h2>
+          <p className="text-[11.5px] text-[var(--cd-muted)]">
+            Latest Google Search / Ads shifts & portfolio learnings powering CRO decisions.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => setTab('intel')}
+          className="rounded-lg border border-[var(--cd-border)] px-2.5 py-1 text-[12px] font-medium text-[var(--cd-text)] hover:bg-[var(--cd-hover)]"
+        >
+          Open Intel & Research
+        </button>
+      </div>
+      <div className="grid gap-3 md:grid-cols-3 text-[12px]">
+        <div className="rounded-lg border border-[var(--cd-border)] p-3">
+          <div className="text-[11px] font-semibold text-[var(--cd-muted)]">Google / Platform Watch</div>
+          {jobs.map((j) => (
+            <div key={j.id} className="mt-1.5 text-[var(--cd-text)]">
+              <span className="font-mono text-[11px] text-[var(--cd-muted)]">{j.kind}: </span>
+              {j.gaps || j.status}
+            </div>
+          ))}
+        </div>
+        <div className="rounded-lg border border-[var(--cd-border)] p-3">
+          <div className="text-[11px] font-semibold text-emerald-500">Working</div>
+          <div className="mt-1.5 text-[var(--cd-text)]">{win ? win.lesson : 'No verified wins yet'}</div>
+        </div>
+        <div className="rounded-lg border border-[var(--cd-border)] p-3">
+          <div className="text-[11px] font-semibold text-red-500">Not Working / Watch</div>
+          <div className="mt-1.5 text-[var(--cd-text)]">{watch ? watch.lesson : 'None flagged'}</div>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 export function RebootCroDesk() {
   const cro = useCommandStore((s) => s.rebootCro);
@@ -13,7 +147,7 @@ export function RebootCroDesk() {
   const mc = cro.monte_carlo;
 
   return (
-    <div className="flex-1 overflow-y-auto p-6 space-y-6" data-testid="reboot-cro-view">
+    <div className="flex-1 overflow-y-auto p-4 pb-8 md:p-6 space-y-6" data-testid="reboot-cro-view">
       <SectionHeader
         title="CRO Desk — Reboot Sales Funnel & Monte Carlo Revenue"
         subtitle="Connects -> Booked -> Showed -> Closed (Book rate bounded <= 100%, $1M+ gate at >= 70 Google reviews)."
@@ -78,6 +212,10 @@ export function RebootCroDesk() {
           </div>
         </div>
       </div>
+
+      <CroClientConversionTable />
+
+      <CroIntelWatchCard />
     </div>
   );
 }

@@ -17,6 +17,7 @@ import type {
   Label,
   Milestone,
   Project,
+  RebootIntelPayload,
   RebootApprovalsPayload,
   RebootCooPayload,
   RebootCroPayload,
@@ -49,6 +50,9 @@ function readInitialWorkspace(): WorkspaceSlug {
     if (saved === 'reboot-ops' || saved === 'signalproof') return saved;
   } catch {
     // Ignore storage errors.
+  }
+  if (typeof window !== 'undefined' && window.location.hostname === 'ops.rebootmedia.us') {
+    return 'reboot-ops';
   }
   return 'signalproof';
 }
@@ -147,6 +151,7 @@ export interface CommandStoreState {
   rebootSops: RebootSopsPayload | null;
   rebootCoo: RebootCooPayload | null;
   rebootCro: RebootCroPayload | null;
+  rebootIntel: RebootIntelPayload | null;
   rebootApprovals: RebootApprovalsPayload | null;
   rebootLoading: boolean;
   selectedRebootClient: string | null;
@@ -158,6 +163,7 @@ export interface CommandStoreState {
   setRebootTab: (tab: RebootTab) => void;
   selectRebootClient: (clientKey: string, tab?: RebootTab) => void;
   loadRebootData: () => Promise<void>;
+  toggleNotificationRule: (triggerKey: string, enabled: boolean) => Promise<void>;
   loadClientProfile: (clientKey: string) => Promise<void>;
   sendClientChat: (clientKey: string, message: string) => Promise<void>;
   runSopReadonly: (clientKey: string, sopKind: 'ads' | 'seo', stageKey: string) => Promise<void>;
@@ -201,6 +207,12 @@ export interface CommandStoreState {
   toggleKillswitch: (patch: Partial<Killswitches>) => Promise<void>;
 }
 
+async function refreshCoupledState(get: () => CommandStoreState): Promise<void> {
+  await get().loadRebootData();
+  const activeId = get().clientProfile?.client.client_id ?? get().selectedRebootClient;
+  if (activeId) void get().loadClientProfile(activeId);
+}
+
 export const useCommandStore = create<CommandStoreState>((set, get) => ({
   workspace: null,
   projects: [],
@@ -234,6 +246,7 @@ export const useCommandStore = create<CommandStoreState>((set, get) => ({
   rebootSops: null,
   rebootCoo: null,
   rebootCro: null,
+  rebootIntel: null,
   rebootApprovals: null,
   rebootLoading: false,
   selectedRebootClient: null,
@@ -243,12 +256,12 @@ export const useCommandStore = create<CommandStoreState>((set, get) => ({
 
   setWorkspaceSlug: (slug) => {
     persistWorkspace(slug);
-    set({ activeWorkspaceSlug: slug });
+    set({ activeWorkspaceSlug: slug, mobileNavOpen: false });
     if (slug === 'reboot-ops') {
       void get().loadRebootData();
     }
   },
-  setRebootTab: (tab) => set({ rebootTab: tab }),
+  setRebootTab: (tab) => set({ rebootTab: tab, mobileNavOpen: false }),
   selectRebootClient: (clientKey, tab) => {
     set((state) => ({
       selectedRebootClient: clientKey,
@@ -299,11 +312,12 @@ export const useCommandStore = create<CommandStoreState>((set, get) => ({
   loadRebootData: async () => {
     set({ rebootLoading: true });
     try {
-      const [overview, sops, coo, cro, approvals] = await Promise.all([
+      const [overview, sops, coo, cro, intel, approvals] = await Promise.all([
         api.getRebootOverview(),
         api.getRebootSops(),
         api.getRebootCoo(),
         api.getRebootCro(),
+        api.getRebootIntel(),
         api.getRebootApprovals(),
       ]);
       set({
@@ -311,6 +325,7 @@ export const useCommandStore = create<CommandStoreState>((set, get) => ({
         rebootSops: sops,
         rebootCoo: coo,
         rebootCro: cro,
+        rebootIntel: intel,
         rebootApprovals: approvals,
         rebootLoading: false,
       });
@@ -319,11 +334,29 @@ export const useCommandStore = create<CommandStoreState>((set, get) => ({
       set({ rebootLoading: false, toastMessage: msg });
     }
   },
+  toggleNotificationRule: async (triggerKey, enabled) => {
+    try {
+      const updated = await api.toggleNotificationRule(triggerKey, enabled);
+      set((state) => {
+        if (!state.rebootIntel) return { toastMessage: `${updated.name}: ${enabled ? 'Enabled' : 'Muted'}` };
+        const rules = state.rebootIntel.notification_rules.map((r) =>
+          r.trigger_key === triggerKey ? updated : r,
+        );
+        return {
+          rebootIntel: { ...state.rebootIntel, notification_rules: rules },
+          toastMessage: `${updated.name}: ${enabled ? 'Enabled' : 'Muted'}`,
+        };
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Failed to update rule';
+      set({ toastMessage: msg });
+    }
+  },
   runSopReadonly: async (clientKey, sopKind, stageKey) => {
     try {
       await api.runSopReadonly({ client_key: clientKey, sop_kind: sopKind, stage_key: stageKey });
-      const sops = await api.getRebootSops();
-      set({ rebootSops: sops, toastMessage: `Read-only check ready at gate (${stageKey})` });
+      await refreshCoupledState(get);
+      set({ toastMessage: `Read-only check ready at gate (${stageKey})` });
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'SOP read-only run failed';
       set({ toastMessage: msg });
@@ -332,9 +365,8 @@ export const useCommandStore = create<CommandStoreState>((set, get) => ({
   decideSopGate: async (clientKey, sopKind, stageKey, verdict) => {
     try {
       await api.decideSopGate({ client_key: clientKey, sop_kind: sopKind, stage_key: stageKey, verdict });
-      const sops = await api.getRebootSops();
+      await refreshCoupledState(get);
       set({
-        rebootSops: sops,
         toastMessage: verdict === 'approve' ? `Approved gate ${stageKey}` : `Held gate ${stageKey}`,
       });
     } catch (err) {
@@ -349,8 +381,8 @@ export const useCommandStore = create<CommandStoreState>((set, get) => ({
         sop_kind: sopKind,
         checkpoint_key: checkpointKey,
       });
-      const sops = await api.getRebootSops();
-      set({ rebootSops: sops, toastMessage: `Captured ${checkpointKey} snapshot` });
+      await refreshCoupledState(get);
+      set({ toastMessage: `Captured ${checkpointKey} snapshot` });
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Checkpoint capture failed';
       set({ toastMessage: msg });
@@ -359,10 +391,8 @@ export const useCommandStore = create<CommandStoreState>((set, get) => ({
   decideRebootApproval: async (approvalId, actionHash, verdict, reason) => {
     try {
       await api.decideRebootApproval(approvalId, { action_hash: actionHash, verdict, reason });
-      const [approvals, overview] = await Promise.all([api.getRebootApprovals(), api.getRebootOverview()]);
+      await refreshCoupledState(get);
       set({
-        rebootApprovals: approvals,
-        rebootOverview: overview,
         toastMessage: verdict === 'approve' ? 'Approval recorded' : 'Proposal declined',
       });
     } catch (err) {
@@ -371,7 +401,7 @@ export const useCommandStore = create<CommandStoreState>((set, get) => ({
     }
   },
 
-  setActiveNav: (nav) => set({ activeNav: nav }),
+  setActiveNav: (nav) => set({ activeNav: nav, mobileNavOpen: false }),
   setViewMode: (mode) => {
     persistViewMode(mode);
     set({ viewMode: mode });

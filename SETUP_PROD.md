@@ -40,17 +40,14 @@ STRIPE_SECRET_KEY=sk_live_... python3 scripts/setup_stripe_skus.py
 Copy the printed `STRIPE_PRICE_SETUP_497`, `STRIPE_PRICE_MONITOR_249`, and `STRIPE_PRICE_AGENCY_499` values into `.env`.
 In the Stripe Dashboard, register `https://reports.signalproof.io/api/webhooks/stripe` listening for `checkout.session.completed`, `customer.subscription.updated`, and `customer.subscription.deleted`, and set `STRIPE_WEBHOOK_SECRET`.
 
-## 3. Deploy to 4 GB Hetzner VPS (2 Minutes)
+## 3. Deploy to 4 GB VPS — GCP `e2-medium` ($40/mo Credits) or Hetzner (2 Minutes)
 1. Copy `.env`, `migrations/0001_init.sql`, and `migrations/0002_agent_runs_and_revenue.sql` to the VPS, and apply **both** migrations to your production Postgres database:
    ```bash
    psql "$DATABASE_URL" -f migrations/0001_init.sql
    psql "$DATABASE_URL" -f migrations/0002_agent_runs_and_revenue.sql
    ```
-2. Update `Caddyfile` `:80` block to your domain (`reports.signalproof.io`) for automatic TLS.
-3. Run:
-```bash
-./scripts/deploy_hetzner.sh
-```
+2. Update `Caddyfile` `:80` block to your domain (`reports.signalproof.io`) for automatic TLS, and point an `A` record to your VM's static IP.
+3. For **GCP (`e2-medium`, 4 GB RAM, covered by $40/mo Google Developer Program credits)**, provision Ubuntu 24.04 with HTTP/HTTPS firewall tags (`http-server,https-server`), install Docker + Compose, and deploy with `./scripts/deploy_gcp.sh` (or `./scripts/deploy_hetzner.sh` for Hetzner).
 This builds and starts `caddy` (`128m`), `control-plane` (`96m`), and `sidecar` (`3200m`, `shm_size: 1gb`, `MAX_CONCURRENT_CONTEXTS=4`, `SCAN_TIMEOUT_SECONDS=45`) with `sidecar:8001` internal-only.
 
 ## 3b. Run the Outreach Pipeline (Harvest -> Scan -> Enrich Grade A -> Sync Sequencer)

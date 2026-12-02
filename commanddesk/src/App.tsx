@@ -11,9 +11,11 @@ import { MilestonesTimeline, NewMilestoneModal } from './components/MilestonesTi
 import { Sidebar } from './components/Sidebar';
 import { TopBar } from './components/TopBar';
 import { RebootApprovalsView } from './components/reboot/RebootApprovalsView';
+import { PersistentOpsChat } from './components/reboot/PersistentOpsChat';
 import { RebootClientProfile } from './components/reboot/RebootClientProfile';
 import { RebootCooDesk } from './components/reboot/RebootCooDesk';
 import { RebootCroDesk } from './components/reboot/RebootCroDesk';
+import { RebootIntelView } from './components/reboot/RebootIntelView';
 import { RebootMlOptimizerView } from './components/reboot/RebootMlOptimizerView';
 import { RebootOverview } from './components/reboot/RebootOverview';
 import { RebootSopView } from './components/reboot/RebootSopView';
@@ -22,6 +24,48 @@ import { filterIssues, groupIssues } from './lib/filterIssues';
 import { resolveShortcut, type ShortcutAction } from './lib/shortcuts';
 import { useCommandStore } from './store/useCommandStore';
 import type { Issue, RebootTab } from './types/domain';
+
+const MOBILE_REBOOT_TABS: { id: RebootTab; label: string }[] = [
+  { id: 'overview', label: 'Overview' },
+  { id: 'client_profile', label: 'Profile' },
+  { id: 'ads_sop', label: 'Ads SOP' },
+  { id: 'seo_sop', label: 'SEO SOP' },
+  { id: 'coo', label: 'COO' },
+  { id: 'cro', label: 'CRO' },
+  { id: 'intel', label: 'Intel' },
+  { id: 'approvals', label: 'Approvals' },
+];
+
+function MobileRebootTabBar({
+  activeTab,
+  onSelect,
+}: {
+  activeTab: RebootTab;
+  onSelect: (tab: RebootTab) => void;
+}) {
+  return (
+    <div
+      data-testid="mobile-reboot-tabs"
+      className="flex shrink-0 items-center gap-1 overflow-x-auto border-b border-[var(--cd-border)] bg-[var(--cd-surface)] px-3 py-2 md:hidden"
+    >
+      {MOBILE_REBOOT_TABS.map((t) => (
+        <button
+          key={t.id}
+          type="button"
+          data-testid={`mobile-tab-${t.id}`}
+          onClick={() => onSelect(t.id)}
+          className={`shrink-0 rounded-lg px-2.5 py-1 text-[12px] font-medium transition-colors ${
+            activeTab === t.id
+              ? 'bg-[var(--cd-selected)] text-[var(--cd-text)]'
+              : 'text-[var(--cd-muted)] hover:bg-[var(--cd-hover)]'
+          }`}
+        >
+          {t.label}
+        </button>
+      ))}
+    </div>
+  );
+}
 
 function renderRebootTab(tab: RebootTab) {
   switch (tab) {
@@ -37,6 +81,8 @@ function renderRebootTab(tab: RebootTab) {
       return <RebootCooDesk />;
     case 'cro':
       return <RebootCroDesk />;
+    case 'intel':
+      return <RebootIntelView />;
     case 'ml_optimizer':
       return <RebootMlOptimizerView />;
     case 'approvals':
@@ -115,9 +161,6 @@ function ResponsiveSidebar({
         className={`fixed inset-y-0 left-0 z-50 h-full shrink-0 transition-transform md:static md:translate-x-0 ${
           mobileNavOpen ? 'translate-x-0 shadow-2xl' : '-translate-x-full'
         }`}
-        onClick={() => {
-          if (mobileNavOpen) onClose();
-        }}
       >
         <Sidebar />
       </div>
@@ -126,6 +169,7 @@ function ResponsiveSidebar({
 }
 
 export function App() {
+  const projects = useCommandStore((s) => s.projects);
   const issues = useCommandStore((s) => s.issues);
   const labels = useCommandStore((s) => s.labels);
   const milestones = useCommandStore((s) => s.milestones);
@@ -149,6 +193,7 @@ export function App() {
   const setAuthRequired = useCommandStore((s) => s.setAuthRequired);
   const setMobileNavOpen = useCommandStore((s) => s.setMobileNavOpen);
   const setWorkspaceSlug = useCommandStore((s) => s.setWorkspaceSlug);
+  const setRebootTab = useCommandStore((s) => s.setRebootTab);
   const setSelectedIssueId = useCommandStore((s) => s.setSelectedIssueId);
   const openDrawer = useCommandStore((s) => s.openDrawer);
   const closeDrawer = useCommandStore((s) => s.closeDrawer);
@@ -176,9 +221,14 @@ export function App() {
     return () => window.clearTimeout(timer);
   }, [toastMessage, showToast]);
 
+  const signalProofIssues = useMemo(() => {
+    const rebootIds = new Set(projects.filter((p) => p.workspace_id === 'ws-reboot').map((p) => p.id));
+    return issues.filter((i) => !rebootIds.has(i.project_id));
+  }, [issues, projects]);
+
   const filteredIssues = useMemo(
-    () => filterIssues(issues, activeNav, filterQuery, labels),
-    [issues, activeNav, filterQuery, labels],
+    () => filterIssues(signalProofIssues, activeNav, filterQuery, labels),
+    [signalProofIssues, activeNav, filterQuery, labels],
   );
 
   const groupedIssues = useMemo(
@@ -258,6 +308,9 @@ export function App() {
         onOpenNav={() => setMobileNavOpen(true)}
         onSwitchWorkspace={setWorkspaceSlug}
       />
+      {activeWorkspaceSlug === 'reboot-ops' && (
+        <MobileRebootTabBar activeTab={rebootTab} onSelect={setRebootTab} />
+      )}
       <ResponsiveSidebar mobileNavOpen={mobileNavOpen} onClose={() => setMobileNavOpen(false)} />
       {activeWorkspaceSlug === 'reboot-ops' ? (
         <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
@@ -275,9 +328,10 @@ export function App() {
 
       <CommandPalette />
       <NewMilestoneModal />
+      {activeWorkspaceSlug === 'reboot-ops' && <PersistentOpsChat />}
 
       {toastMessage && (
-        <div className="cd-card fixed bottom-4 right-4 z-50 px-3.5 py-2.5 text-[12.5px] font-medium text-[var(--cd-text)] shadow-xl">
+        <div className="cd-card fixed bottom-18 right-4 z-50 px-3.5 py-2.5 text-[12.5px] font-medium text-[var(--cd-text)] shadow-xl">
           {toastMessage}
         </div>
       )}

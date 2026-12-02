@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useCommandStore } from '../../store/useCommandStore';
 import { LoadingState } from '@/components/ui';
-import { labels } from '@/config/labels';
+import { labels, t } from '@/config/labels';
 import { CheckpointStrip } from './CheckpointStrip';
 import { ClientAdsDetail } from './ClientAdsDetail';
 import { ClientAnalyticsCards } from './ClientAnalyticsCards';
@@ -16,7 +16,7 @@ const SECTION_TABS: { id: ProfileSection; label: string }[] = [
   { id: 'summary', label: 'COO / CRO & Missing' },
   { id: 'phases', label: 'Checkpoints & Phases' },
   { id: 'ads', label: 'Google Ads & Keywords' },
-  { id: 'analytics', label: 'GA4 & Clarity' },
+  { id: 'analytics', label: t.analytics.tabLabel },
 ];
 
 function ProfileSectionBody({
@@ -61,7 +61,7 @@ function ProfileSectionBody({
   if (section === 'ads') {
     return <ClientAdsDetail ads={profile.ads_detail} />;
   }
-  return <ClientAnalyticsCards ga4={profile.ga4} clarity={profile.clarity} />;
+  return <ClientAnalyticsCards ga4={profile.ga4} clarity={profile.clarity} bing={profile.bing} />;
 }
 
 export function RebootClientProfile() {

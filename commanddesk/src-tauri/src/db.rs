@@ -6,6 +6,7 @@ use rusqlite::{params, Connection};
 
 const INIT_SQL: &str = include_str!("../migrations/001_init.sql");
 const REBOOT_OPS_SQL: &str = include_str!("../migrations/002_reboot_ops.sql");
+const PASSKEYS_SQL: &str = include_str!("../migrations/003_passkeys.sql");
 
 #[derive(Clone)]
 pub struct AppDatabase {
@@ -29,6 +30,8 @@ impl AppDatabase {
             .map_err(|e| format!("migration failed: {e}"))?;
         conn.execute_batch(REBOOT_OPS_SQL)
             .map_err(|e| format!("reboot_ops migration failed: {e}"))?;
+        conn.execute_batch(PASSKEYS_SQL)
+            .map_err(|e| format!("passkeys migration failed: {e}"))?;
         let db = Self {
             path: path.to_path_buf(),
             conn: Arc::new(Mutex::new(conn)),

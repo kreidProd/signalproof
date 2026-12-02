@@ -39,5 +39,71 @@
     "ORGANIC_TOP2_REVIEW_PAID_SPEND": "Organic Top 2 — Review Paid",
     "SEO_GEO_CONTENT_GAP_BUILD_LP": "SEO / GEO Content Gap",
     "MONITOR": "Monitor"
+  },
+  "auth": {
+    "title": "CommandDesk",
+    "subEnrolled": "Unlock with Touch ID / Face ID.",
+    "subEnroll": "Enroll your Touch ID / Face ID passkey once.",
+    "unlockBtn": "Unlock with Touch ID / Face ID",
+    "unlockBusy": "Waiting for Touch ID / Face ID...",
+    "enrollBtn": "Register Fingerprint & Unlock",
+    "enrollBusy": "Enrolling Passkey...",
+    "tokenBtn": "Connect",
+    "tokenPlaceholder": "Access token",
+    "setupPlaceholder": "One-time setup token",
+    "useToken": "Use access token instead",
+    "tokenOnly": "Sign in with token only",
+    "backPasskey": "Back to Touch ID / Face ID",
+    "errUnlock": "Touch ID / Face ID failed",
+    "errEnroll": "Passkey registration failed"
+  },
+  "vps": {
+    "title": "VPS Systemd Timers & Job Control",
+    "subPrefix": "Direct systemd trigger & journald log inspection on",
+    "unavailablePrefix": "VPS systemd jobs available when connected to",
+    "runNow": "Run Now",
+    "starting": "Starting...",
+    "logs": "Logs",
+    "close": "Close",
+    "errLoad": "Failed to load VPS jobs",
+    "errTrigger": "Failed to trigger job",
+    "errLogs": "Failed to load logs"
+  },
+  "analytics": {
+    "tabLabel": "GA4, Clarity & Bing",
+    "connected": "Connected",
+    "unavailable": "Unavailable",
+    "ga4": "Google Analytics (GA4)",
+    "clarity": "Microsoft Clarity",
+    "bing": "Bing Webmaster",
+    "notConfigured": "Not configured",
+    "sessions30d": "Sessions (30d)",
+    "users30d": "Users (30d)",
+    "conversions": "Conversions",
+    "sessions3d": "Sessions (3d)",
+    "deadClicks": "Dead Clicks",
+    "rageClicks": "Rage Clicks",
+    "clicks7d": "Clicks (7d)",
+    "impressions": "Impressions",
+    "trackedDays": "Tracked Days"
+  },
+  "cooTasks": {
+    "titlePrefix": "Reboot Ops Tasks",
+    "sub": "Client & VPS action items isolated from the SignalProof workspace."
+  },
+  "errors": {
+    "generic": "Something went wrong",
+    "unauthorized": "Unauthorized — check your access token",
+    "network": "Network error — server unreachable"
+  },
+  "errorCodes": {
+    "ERR_BILLING_DEPLETED": "AI Studio credits depleted — top up at https://ai.studio/projects",
+    "ERR_RATE_LIMITED": "Provider rate limit hit (HTTP 429) — retrying after cooldown",
+    "ERR_AUTH_UNAUTHORIZED": "Unauthorized (HTTP 401) — verify token or re-authenticate with Touch ID",
+    "ERR_CONFIG_MISSING": "Required client or API configuration is missing",
+    "ERR_NETWORK_TIMEOUT": "Upstream service timed out or unreachable",
+    "ERR_VPS_INVALID_UNIT": "Invalid systemd unit name (must match reboot-*.service)",
+    "ERR_VPS_TRIGGER_FAILED": "Systemd trigger failed — check journalctl -u commanddesk",
+    "ERR_UNKNOWN": "Unexpected error — inspect journalctl -u commanddesk"
   }
 }

@@ -450,16 +450,37 @@ fn parse_goal(goal_val: Option<&Value>) -> Option<(f64, String, String, i64, i64
     Some((target, start, end, day_of_cycle, cycle_days))
 }
 
+pub fn is_excluded_client(client_key: &str) -> bool {
+    let lower = client_key.trim().to_lowercase();
+    matches!(
+        lower.as_str(),
+        "adc" | "gfc" | "reboot" | "reboot-partners" | "whitestone" | "roofing-baseline" | "live-test"
+    )
+}
+
+pub fn clean_client_display_name(client_id: &str, raw_name: &str) -> String {
+    if client_id.eq_ignore_ascii_case("paula-hartley-clayton") {
+        return "Paula Hartley-Clayton".to_string();
+    }
+    let stripped = raw_name.split(" (").next().unwrap_or(raw_name).trim();
+    if stripped.is_empty() {
+        client_id.to_string()
+    } else {
+        stripped.to_string()
+    }
+}
+
 fn build_client_row(
     row: &Value,
     funnel_map: &HashMap<String, &Value>,
     snaps: &[Value],
 ) -> Option<RebootClientRow> {
     let client_id = str_field(row, "client_id")?;
-    if client_id == "roofing-baseline" || client_id == "live-test" {
+    if is_excluded_client(&client_id) {
         return None;
     }
-    let display_name = str_field(row, "display_name").unwrap_or_else(|| client_id.clone());
+    let raw_name = str_field(row, "display_name").unwrap_or_else(|| client_id.clone());
+    let display_name = clean_client_display_name(&client_id, &raw_name);
     let metro = str_field(row, "metro");
     let state = str_field(row, "state");
     let market = match (metro, state) {
@@ -849,15 +870,21 @@ async fn load_live_coo() -> Option<RebootCooPayload> {
 
     let change_log = cl_raw
         .iter()
-        .map(|c| RebootChangeLog {
-            id: c.get("id").map(|v| v.to_string()).unwrap_or_default(),
-            client_key: str_field(c, "client_key").unwrap_or_default(),
-            kind: str_field(c, "kind").unwrap_or_default(),
-            origin: str_field(c, "origin").unwrap_or_default(),
-            verdict: str_field(c, "verdict"),
-            success_score: f64_field(c, "success_score"),
-            effective_date: str_field(c, "effective_date"),
-            actor: str_field(c, "actor"),
+        .filter_map(|c| {
+            let ck = str_field(c, "client_key").unwrap_or_default();
+            if is_excluded_client(&ck) {
+                return None;
+            }
+            Some(RebootChangeLog {
+                id: c.get("id").map(|v| v.to_string()).unwrap_or_default(),
+                client_key: ck,
+                kind: str_field(c, "kind").unwrap_or_default(),
+                origin: str_field(c, "origin").unwrap_or_default(),
+                verdict: str_field(c, "verdict"),
+                success_score: f64_field(c, "success_score"),
+                effective_date: str_field(c, "effective_date"),
+                actor: str_field(c, "actor"),
+            })
         })
         .collect();
 
@@ -865,7 +892,7 @@ async fn load_live_coo() -> Option<RebootCooPayload> {
         .iter()
         .filter_map(|c| {
             let key = str_field(c, "client_id")?;
-            if key == "roofing-baseline" || key == "live-test" {
+            if is_excluded_client(&key) {
                 return None;
             }
             let storm = c.get("storm")?;
@@ -874,9 +901,10 @@ async fn load_live_coo() -> Option<RebootCooPayload> {
                 .and_then(|v| v.as_array())
                 .map(|arr| arr.iter().filter_map(|x| x.as_str().map(|s| s.to_string())).collect())
                 .unwrap_or_default();
+            let raw_name = str_field(c, "display_name").unwrap_or_default();
             Some(RebootStormClient {
+                display_name: clean_client_display_name(&key, &raw_name),
                 client_key: key,
-                display_name: str_field(c, "display_name").unwrap_or_default(),
                 enabled: storm.get("enabled").and_then(|v| v.as_bool()).unwrap_or(false),
                 auto_apply: storm.get("auto_apply").and_then(|v| v.as_bool()).unwrap_or(false),
                 counties,
@@ -1058,13 +1086,13 @@ fn fallback_approvals(db: &AppDatabase) -> Vec<RebootApprovalItem> {
         },
         RebootApprovalItem {
             id: "apr-demo-2".to_string(),
-            client_key: "whitestone".to_string(),
+            client_key: "paula-hartley-clayton".to_string(),
             kind: "storm_budget_boost".to_string(),
-            action_hash: "sha256-ws-storm-20261201".to_string(),
+            action_hash: "sha256-phc-storm-20261201".to_string(),
             status: "pending".to_string(),
             ui_state: "Needs Kendall".to_string(),
             confidence: Some(0.89),
-            explanation: "NWS hail warning passed Travis County; propose 1.5x storm budget raise (validate-only passed).".to_string(),
+            explanation: "NWS hail warning passed market; propose 1.5x storm budget raise (validate-only passed).".to_string(),
             predicted_impact: Some("+4-6 storm inspections / 7d".to_string()),
             requested_by: Some("storm-watcher".to_string()),
             decided_by: None,
@@ -1145,7 +1173,11 @@ async fn load_live_approvals() -> Option<RebootApprovalsPayload> {
 
     let approvals = apr_raw
         .iter()
-        .map(|a| {
+        .filter_map(|a| {
+            let client_key = str_field(a, "client_key").unwrap_or_default();
+            if is_excluded_client(&client_key) {
+                return None;
+            }
             let status = str_field(a, "status").unwrap_or_else(|| "pending".to_string());
             let expires_at = str_field(a, "expires_at");
             let ui_state = map_approval_ui_state(&status, expires_at.as_deref());
@@ -1153,9 +1185,9 @@ async fn load_live_approvals() -> Option<RebootApprovalsPayload> {
                 .get("action")
                 .map(|v| v.to_string().chars().take(120).collect())
                 .unwrap_or_else(|| "—".to_string());
-            RebootApprovalItem {
+            Some(RebootApprovalItem {
                 id: a.get("id").and_then(|v| v.as_str()).map(|s| s.to_string()).unwrap_or_else(|| a.get("id").map(|v| v.to_string()).unwrap_or_default()),
-                client_key: str_field(a, "client_key").unwrap_or_default(),
+                client_key,
                 kind: str_field(a, "kind").unwrap_or_default(),
                 action_hash: str_field(a, "action_hash").unwrap_or_default(),
                 status,
@@ -1169,22 +1201,30 @@ async fn load_live_approvals() -> Option<RebootApprovalsPayload> {
                 expires_at,
                 decline_reason: str_field(a, "decline_reason"),
                 action_preview,
-            }
+            })
         })
         .collect();
 
     let agent_runs = runs_raw
         .iter()
-        .map(|r| RebootAgentRunItem {
-            id: r.get("id").map(|v| v.to_string()).unwrap_or_default(),
-            agent_key: str_field(r, "agent_key").unwrap_or_default(),
-            client_key: str_field(r, "client_key"),
-            mode: str_field(r, "mode").unwrap_or_else(|| "propose".to_string()),
-            status: str_field(r, "status").unwrap_or_else(|| "ok".to_string()),
-            job: str_field(r, "job"),
-            created_at: str_field(r, "created_at").unwrap_or_default(),
-            finished_at: str_field(r, "finished_at"),
-            summary: r.get("result").map(|v| v.to_string().chars().take(120).collect()).unwrap_or_default(),
+        .filter_map(|r| {
+            let ck = str_field(r, "client_key");
+            if let Some(ref k) = ck {
+                if is_excluded_client(k) {
+                    return None;
+                }
+            }
+            Some(RebootAgentRunItem {
+                id: r.get("id").map(|v| v.to_string()).unwrap_or_default(),
+                agent_key: str_field(r, "agent_key").unwrap_or_default(),
+                client_key: ck,
+                mode: str_field(r, "mode").unwrap_or_else(|| "propose".to_string()),
+                status: str_field(r, "status").unwrap_or_else(|| "ok".to_string()),
+                job: str_field(r, "job"),
+                created_at: str_field(r, "created_at").unwrap_or_default(),
+                finished_at: str_field(r, "finished_at"),
+                summary: r.get("result").map(|v| v.to_string().chars().take(120).collect()).unwrap_or_default(),
+            })
         })
         .collect();
 
@@ -1292,6 +1332,25 @@ pub async fn get_monte_carlo_report(db: &AppDatabase) -> RebootMonteCarloReport 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn excludes_internal_clients_and_strips_parentheticals() {
+        assert!(is_excluded_client("adc"));
+        assert!(is_excluded_client("gfc"));
+        assert!(is_excluded_client("reboot"));
+        assert!(is_excluded_client("reboot-partners"));
+        assert!(is_excluded_client("whitestone"));
+        assert!(!is_excluded_client("sns-roofing"));
+        assert!(!is_excluded_client("paula-hartley-clayton"));
+        assert_eq!(
+            clean_client_display_name("paula-hartley-clayton", "paula-hartley-clayton"),
+            "Paula Hartley-Clayton"
+        );
+        assert_eq!(
+            clean_client_display_name("sns-roofing", "S&S Roofing & Construction (Seth Hopkins, Texarkana)"),
+            "S&S Roofing & Construction"
+        );
+    }
 
     #[test]
     fn health_and_book_rate_invariants() {

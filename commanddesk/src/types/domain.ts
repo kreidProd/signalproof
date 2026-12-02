@@ -554,6 +554,15 @@ export interface ClarityPayload {
   scroll_depth_pct: number | null;
 }
 
+export interface BingPayload {
+  connected: boolean;
+  site_url: string | null;
+  status_note: string;
+  clicks_7d: number | null;
+  impressions_7d: number | null;
+  indexed_pages: number | null;
+}
+
 export interface ClientActionItem {
   id: string;
   lane: string;
@@ -584,6 +593,7 @@ export interface ClientProfilePayload {
   ads_detail: AdsDetailPayload;
   ga4: Ga4Payload;
   clarity: ClarityPayload;
+  bing: BingPayload;
   chat_history: ClientChatMessage[];
 }
 
