@@ -196,6 +196,41 @@ pub struct MlSimulationPayload {
     pub comparisons: Vec<ScenarioComparisonRow>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct KeywordProjectionRow {
+    pub search_term: String,
+    pub campaign_name: String,
+    pub market_geo: String,
+    pub clicks: i64,
+    pub spend_usd: f64,
+    pub crm_leads: i64,
+    pub closed_jobs: i64,
+    pub net_profit_usd: f64,
+    pub projected_30d_spend_usd: f64,
+    pub projected_30d_profit_usd: f64,
+    pub verdict: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ChannelTotalityRow {
+    pub channel: String,
+    pub leads: usize,
+    pub won_or_completed: usize,
+    pub revenue_usd: f64,
+    pub share_pct: f64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MlKeywordProjectionsPayload {
+    pub org_id: String,
+    pub total_terms: usize,
+    pub working_count: usize,
+    pub watch_count: usize,
+    pub wasting_count: usize,
+    pub keywords: Vec<KeywordProjectionRow>,
+    pub channels: Vec<ChannelTotalityRow>,
+}
+
 #[derive(Debug, Clone)]
 pub struct MarketBaseline {
     market_geo: String,
@@ -998,6 +1033,294 @@ pub async fn simulate_ml_scenarios(input: SimulateMlInput) -> Result<MlSimulatio
     ))
 }
 
+pub fn classify_keyword_verdict(spend_usd: f64, crm_leads: i64, closed_jobs: i64, net_profit_usd: f64) -> &'static str {
+    if (closed_jobs > 0 && net_profit_usd > spend_usd) || (crm_leads > 0 && spend_usd < 100.0) {
+        return "Working";
+    }
+    if (spend_usd >= 50.0 && closed_jobs == 0 && crm_leads == 0)
+        || (closed_jobs > 0 && net_profit_usd <= 0.0)
+    {
+        return "Wasting";
+    }
+    "Watch"
+}
+
+fn classify_crm_channel(row: &Value) -> &'static str {
+    let src = row.get("source").and_then(Value::as_str).unwrap_or("").to_lowercase();
+    let utm_src = row.get("utm_source").and_then(Value::as_str).unwrap_or("").to_lowercase();
+    let utm_med = row.get("utm_medium").and_then(Value::as_str).unwrap_or("").to_lowercase();
+    if src.contains("google") || utm_src.contains("google") || utm_med == "cpc" || utm_med == "ppc" {
+        return "Google Ads";
+    }
+    if src.contains("seo") || src.contains("organic") || src.contains("gbp") || utm_med == "organic" {
+        return "SEO / Organic / GBP";
+    }
+    "Direct / Referral / Other"
+}
+
+fn build_channel_totality(jobs: &[Value]) -> Vec<ChannelTotalityRow> {
+    let mut map: HashMap<&'static str, (usize, usize, f64)> = HashMap::new();
+    for ch in ["Google Ads", "SEO / Organic / GBP", "Direct / Referral / Other"] {
+        map.insert(ch, (0, 0, 0.0));
+    }
+    for j in jobs {
+        let ch = classify_crm_channel(j);
+        let stage = j.get("stage").and_then(Value::as_str).unwrap_or("").to_lowercase();
+        let won = matches!(stage.as_str(), "paid" | "installed" | "completed" | "contract_signed" | "approved" | "won");
+        let rev = j.get("contract_value").and_then(Value::as_f64).unwrap_or(0.0);
+        if let Some(entry) = map.get_mut(ch) {
+            entry.0 += 1;
+            if won {
+                entry.1 += 1;
+                entry.2 += rev;
+            }
+        }
+    }
+    let total = jobs.len().max(1) as f64;
+    ["Google Ads", "SEO / Organic / GBP", "Direct / Referral / Other"]
+        .into_iter()
+        .map(|ch| {
+            let (leads, won, rev) = map.get(ch).copied().unwrap_or((0, 0, 0.0));
+            ChannelTotalityRow {
+                channel: ch.to_string(),
+                leads,
+                won_or_completed: won,
+                revenue_usd: rev.round(),
+                share_pct: ((leads as f64) * 1000.0 / total).round() / 10.0,
+            }
+        })
+        .collect()
+}
+
+pub async fn get_keyword_projections(org_id: &str) -> MlKeywordProjectionsPayload {
+    let Some(cfg) = load_supabase_config() else {
+        return MlKeywordProjectionsPayload {
+            org_id: org_id.to_string(),
+            total_terms: 0,
+            working_count: 0,
+            watch_count: 0,
+            wasting_count: 0,
+            keywords: Vec::new(),
+            channels: Vec::new(),
+        };
+    };
+    let kw_q = format!(
+        "vw_ads_job_margin_attribution?org_id=eq.{org_id}&order=spend_usd.desc&limit=60"
+    );
+    let kw_rows = pg_get_ops(&cfg.ops_url, &cfg.ops_key, &kw_q).await.unwrap_or_default();
+    let crm_rows = match (&cfg.crm_url, &cfg.crm_key) {
+        (Some(u), Some(k)) => {
+            let j_q = format!(
+                "jobs?company_id=eq.{org_id}&deleted_at=is.null&select=source,utm_source,utm_medium,stage,contract_value"
+            );
+            pg_get_ops(u, k, &j_q).await.unwrap_or_default()
+        }
+        _ => Vec::new(),
+    };
+
+    let mut working_count = 0usize;
+    let mut watch_count = 0usize;
+    let mut wasting_count = 0usize;
+    let keywords: Vec<KeywordProjectionRow> = kw_rows
+        .iter()
+        .map(|r| {
+            let spend = r.get("spend_usd").and_then(Value::as_f64).unwrap_or(0.0);
+            let clicks = r.get("clicks").and_then(Value::as_i64).unwrap_or(0);
+            let leads = r.get("crm_leads").and_then(Value::as_i64).unwrap_or(0);
+            let closed = r.get("closed_jobs").and_then(Value::as_i64).unwrap_or(0);
+            let profit = r.get("total_net_profit_usd").and_then(Value::as_f64).unwrap_or(0.0);
+            let verdict = classify_keyword_verdict(spend, leads, closed, profit);
+            match verdict {
+                "Working" => working_count += 1,
+                "Wasting" => wasting_count += 1,
+                _ => watch_count += 1,
+            }
+            KeywordProjectionRow {
+                search_term: r.get("search_term_norm").and_then(Value::as_str).unwrap_or("").to_string(),
+                campaign_name: r.get("campaign_name").and_then(Value::as_str).unwrap_or("").to_string(),
+                market_geo: r.get("market_geo").and_then(Value::as_str).unwrap_or("").to_string(),
+                clicks,
+                spend_usd: (spend * 100.0).round() / 100.0,
+                crm_leads: leads,
+                closed_jobs: closed,
+                net_profit_usd: profit.round(),
+                projected_30d_spend_usd: spend.round(),
+                projected_30d_profit_usd: profit.round(),
+                verdict: verdict.to_string(),
+            }
+        })
+        .collect();
+
+    MlKeywordProjectionsPayload {
+        org_id: org_id.to_string(),
+        total_terms: keywords.len(),
+        working_count,
+        watch_count,
+        wasting_count,
+        keywords,
+        channels: build_channel_totality(&crm_rows),
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BqImpressionShareRow {
+    pub customer_id: String,
+    pub campaign_id: String,
+    pub campaign_name: String,
+    pub campaign_status: String,
+    pub spend_usd: f64,
+    pub avg_search_is: Option<f64>,
+    pub avg_lost_is_budget: Option<f64>,
+    pub avg_lost_is_rank: Option<f64>,
+    pub avg_search_top_is: Option<f64>,
+    pub avg_search_abs_top_is: Option<f64>,
+    pub scaling_diagnosis: String,
+    pub synced_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BqZipEquityRow {
+    pub customer_id: String,
+    pub campaign_id: String,
+    pub geo_target_resource: String,
+    pub location_type: String,
+    pub impressions: i64,
+    pub clicks: i64,
+    pub spend_usd: f64,
+    pub conversions: f64,
+    pub avg_zip_home_value_usd: Option<f64>,
+    pub avg_zip_home_upper_quartile_usd: Option<f64>,
+    pub avg_zip_mortgaged_units: Option<f64>,
+    pub synced_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BqPaidOrganicRow {
+    pub query_norm: String,
+    pub paid_clicks: i64,
+    pub paid_spend_usd: f64,
+    pub paid_conversions: f64,
+    pub organic_clicks: i64,
+    pub organic_impressions: i64,
+    pub avg_organic_pos: Option<f64>,
+    pub cross_channel_action: String,
+    pub synced_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BqDiagnosticsPayload {
+    pub impression_share: Vec<BqImpressionShareRow>,
+    pub zip_equity: Vec<BqZipEquityRow>,
+    pub paid_organic: Vec<BqPaidOrganicRow>,
+    pub last_synced_at: Option<String>,
+}
+
+fn j_str(v: &Value, key: &str) -> String {
+    v.get(key).and_then(Value::as_str).unwrap_or("").to_string()
+}
+
+fn j_f64(v: &Value, key: &str) -> f64 {
+    v.get(key)
+        .and_then(|x| x.as_f64().or_else(|| x.as_str().and_then(|s| s.parse().ok())))
+        .unwrap_or(0.0)
+}
+
+fn j_opt_f64(v: &Value, key: &str) -> Option<f64> {
+    v.get(key)
+        .and_then(|x| x.as_f64().or_else(|| x.as_str().and_then(|s| s.parse().ok())))
+}
+
+fn j_i64(v: &Value, key: &str) -> i64 {
+    v.get(key)
+        .and_then(|x| x.as_i64().or_else(|| x.as_str().and_then(|s| s.parse().ok())))
+        .unwrap_or(0)
+}
+
+fn map_bq_is_row(r: &Value) -> BqImpressionShareRow {
+    BqImpressionShareRow {
+        customer_id: j_str(r, "customer_id"),
+        campaign_id: j_str(r, "campaign_id"),
+        campaign_name: j_str(r, "campaign_name"),
+        campaign_status: j_str(r, "campaign_status"),
+        spend_usd: j_f64(r, "spend_usd"),
+        avg_search_is: j_opt_f64(r, "avg_search_is"),
+        avg_lost_is_budget: j_opt_f64(r, "avg_lost_is_budget"),
+        avg_lost_is_rank: j_opt_f64(r, "avg_lost_is_rank"),
+        avg_search_top_is: j_opt_f64(r, "avg_search_top_is"),
+        avg_search_abs_top_is: j_opt_f64(r, "avg_search_abs_top_is"),
+        scaling_diagnosis: j_str(r, "scaling_diagnosis"),
+        synced_at: j_str(r, "synced_at"),
+    }
+}
+
+fn map_bq_zip_row(r: &Value) -> BqZipEquityRow {
+    BqZipEquityRow {
+        customer_id: j_str(r, "customer_id"),
+        campaign_id: j_str(r, "campaign_id"),
+        geo_target_resource: j_str(r, "geo_target_resource"),
+        location_type: j_str(r, "location_type"),
+        impressions: j_i64(r, "impressions"),
+        clicks: j_i64(r, "clicks"),
+        spend_usd: j_f64(r, "spend_usd"),
+        conversions: j_f64(r, "conversions"),
+        avg_zip_home_value_usd: j_opt_f64(r, "avg_zip_home_value_usd"),
+        avg_zip_home_upper_quartile_usd: j_opt_f64(r, "avg_zip_home_upper_quartile_usd"),
+        avg_zip_mortgaged_units: j_opt_f64(r, "avg_zip_mortgaged_units"),
+        synced_at: j_str(r, "synced_at"),
+    }
+}
+
+fn map_bq_gap_row(r: &Value) -> BqPaidOrganicRow {
+    BqPaidOrganicRow {
+        query_norm: j_str(r, "query_norm"),
+        paid_clicks: j_i64(r, "paid_clicks"),
+        paid_spend_usd: j_f64(r, "paid_spend_usd"),
+        paid_conversions: j_f64(r, "paid_conversions"),
+        organic_clicks: j_i64(r, "organic_clicks"),
+        organic_impressions: j_i64(r, "organic_impressions"),
+        avg_organic_pos: j_opt_f64(r, "avg_organic_pos"),
+        cross_channel_action: j_str(r, "cross_channel_action"),
+        synced_at: j_str(r, "synced_at"),
+    }
+}
+
+pub async fn get_bq_diagnostics() -> BqDiagnosticsPayload {
+    let Some(cfg) = load_supabase_config() else {
+        return BqDiagnosticsPayload {
+            impression_share: Vec::new(),
+            zip_equity: Vec::new(),
+            paid_organic: Vec::new(),
+            last_synced_at: None,
+        };
+    };
+    let is_q = "bq_impression_share_diagnostics?order=spend_usd.desc&limit=50";
+    let zip_q = "bq_zip_equity_priors?order=spend_usd.desc,impressions.desc&limit=50";
+    let gap_q = "bq_paid_organic_gap?order=paid_spend_usd.desc,organic_impressions.desc&limit=50";
+    let (is_raw, zip_raw, gap_raw) = tokio::join!(
+        pg_get_ops(&cfg.ops_url, &cfg.ops_key, is_q),
+        pg_get_ops(&cfg.ops_url, &cfg.ops_key, zip_q),
+        pg_get_ops(&cfg.ops_url, &cfg.ops_key, gap_q),
+    );
+    let impression_share: Vec<BqImpressionShareRow> =
+        is_raw.unwrap_or_default().iter().map(map_bq_is_row).collect();
+    let zip_equity: Vec<BqZipEquityRow> =
+        zip_raw.unwrap_or_default().iter().map(map_bq_zip_row).collect();
+    let paid_organic: Vec<BqPaidOrganicRow> =
+        gap_raw.unwrap_or_default().iter().map(map_bq_gap_row).collect();
+    let last_synced_at = impression_share
+        .first()
+        .map(|r| r.synced_at.clone())
+        .or_else(|| zip_equity.first().map(|r| r.synced_at.clone()))
+        .or_else(|| paid_organic.first().map(|r| r.synced_at.clone()));
+
+    BqDiagnosticsPayload {
+        impression_share,
+        zip_equity,
+        paid_organic,
+        last_synced_at,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1042,5 +1365,13 @@ mod tests {
 
         let all = run_simulation_sync(&baselines, &w, "compare_all", 2_000, 42);
         assert_eq!(all.comparisons.len(), 6);
+    }
+
+    #[test]
+    fn keyword_verdict_classifies_working_watch_wasting() {
+        assert_eq!(classify_keyword_verdict(45.0, 1, 0, 0.0), "Working");
+        assert_eq!(classify_keyword_verdict(200.0, 1, 1, 1500.0), "Working");
+        assert_eq!(classify_keyword_verdict(85.0, 0, 0, 0.0), "Wasting");
+        assert_eq!(classify_keyword_verdict(20.0, 0, 0, 0.0), "Watch");
     }
 }

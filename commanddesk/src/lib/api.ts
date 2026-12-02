@@ -10,10 +10,14 @@ import type {
   Killswitches,
   Milestone,
   MilestoneStatus,
+  MlKeywordProjectionsPayload,
+  BqDiagnosticsPayload,
   MlRunState,
   MlSimulationPayload,
   MlStatusPayload,
   MlWeights,
+  RebootIntelPayload,
+  NotificationRule,
   RebootApprovalsPayload,
   RebootCooPayload,
   RebootCroPayload,
@@ -23,6 +27,9 @@ import type {
   SopGateItem,
   TelemetryPayload,
   TriageResult,
+  VpsJobsPayload,
+  VpsLogsPayload,
+  VpsTriggerResult,
 } from '../types/domain';
 
 export interface CreateIssueInput {
@@ -270,6 +277,17 @@ export const api = {
     return httpRequest('/api/reboot/cro');
   },
 
+  getRebootIntel(): Promise<RebootIntelPayload> {
+    return httpRequest('/api/reboot/intel');
+  },
+
+  toggleNotificationRule(triggerKey: string, enabled: boolean): Promise<NotificationRule> {
+    return httpRequest(`/api/reboot/notification-rules/${encodeURIComponent(triggerKey)}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ enabled }),
+    });
+  },
+
   getRebootApprovals(): Promise<RebootApprovalsPayload> {
     return httpRequest('/api/reboot/approvals');
   },
@@ -338,6 +356,30 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ org_id: orgId, scenario, weights, trials }),
     });
+  },
+
+  fetchRebootMlKeywords(orgId: string): Promise<MlKeywordProjectionsPayload> {
+    return httpRequest(`/api/reboot/ml/keywords?org_id=${encodeURIComponent(orgId)}`);
+  },
+
+  fetchRebootMlBigQuery(): Promise<BqDiagnosticsPayload> {
+    return httpRequest('/api/reboot/ml/bigquery');
+  },
+
+  fetchRebootVpsJobs(): Promise<VpsJobsPayload> {
+    return httpRequest('/api/reboot/vps/jobs');
+  },
+
+  triggerRebootVpsJob(unit: string): Promise<VpsTriggerResult> {
+    return httpRequest(`/api/reboot/vps/jobs/${encodeURIComponent(unit)}/trigger`, {
+      method: 'POST',
+    });
+  },
+
+  fetchRebootVpsJobLogs(unit: string, lines = 40): Promise<VpsLogsPayload> {
+    return httpRequest(
+      `/api/reboot/vps/jobs/${encodeURIComponent(unit)}/logs?lines=${encodeURIComponent(String(lines))}`,
+    );
   },
 };
 
