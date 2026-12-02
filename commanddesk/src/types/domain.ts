@@ -163,8 +163,58 @@ export type RebootTab =
   | 'seo_sop'
   | 'coo'
   | 'cro'
+  | 'intel'
   | 'ml_optimizer'
   | 'approvals';
+
+export interface IntelLesson {
+  id: string;
+  client_key: string;
+  scope: string;
+  lesson: string;
+  decision_it_changes: string;
+  outcome: string;
+  created_at: string;
+}
+
+export interface IntelResearchJob {
+  id: string;
+  client_key: string;
+  kind: string;
+  status: string;
+  due_at: string;
+  gaps: string;
+  created_at: string;
+}
+
+export interface IntelHypothesis {
+  id: string;
+  client_key: string;
+  niche: string;
+  statement: string;
+  caveat: string;
+  strength: string;
+  status: string;
+  observed_at: string;
+}
+
+export interface NotificationRule {
+  trigger_key: string;
+  seat: string;
+  name: string;
+  level: string;
+  frequency: string;
+  enabled: boolean;
+}
+
+export interface RebootIntelPayload {
+  mode: 'live' | 'local_fallback' | string;
+  working_lessons: IntelLesson[];
+  not_working_lessons: IntelLesson[];
+  research_jobs: IntelResearchJob[];
+  hypotheses: IntelHypothesis[];
+  notification_rules: NotificationRule[];
+}
 
 export interface RooferMonteCarlo {
   client_key: string;
@@ -643,4 +693,113 @@ export interface MlSimulationPayload {
   prob_profitable_pct: number;
   markets: MarketSimResult[];
   comparisons: ScenarioComparisonRow[];
+}
+
+export interface KeywordProjectionRow {
+  search_term: string;
+  campaign_name: string;
+  market_geo: string;
+  clicks: number;
+  spend_usd: number;
+  crm_leads: number;
+  closed_jobs: number;
+  net_profit_usd: number;
+  projected_30d_spend_usd: number;
+  projected_30d_profit_usd: number;
+  verdict: 'Working' | 'Watch' | 'Wasting' | string;
+}
+
+export interface ChannelTotalityRow {
+  channel: string;
+  leads: number;
+  won_or_completed: number;
+  revenue_usd: number;
+  share_pct: number;
+}
+
+export interface MlKeywordProjectionsPayload {
+  org_id: string;
+  total_terms: number;
+  working_count: number;
+  watch_count: number;
+  wasting_count: number;
+  keywords: KeywordProjectionRow[];
+  channels: ChannelTotalityRow[];
+}
+
+export interface BqImpressionShareRow {
+  customer_id: string;
+  campaign_id: string;
+  campaign_name: string;
+  campaign_status: string;
+  spend_usd: number;
+  avg_search_is: number | null;
+  avg_lost_is_budget: number | null;
+  avg_lost_is_rank: number | null;
+  avg_search_top_is: number | null;
+  avg_search_abs_top_is: number | null;
+  scaling_diagnosis: string;
+  synced_at: string;
+}
+
+export interface BqZipEquityRow {
+  customer_id: string;
+  campaign_id: string;
+  geo_target_resource: string;
+  location_type: string;
+  impressions: number;
+  clicks: number;
+  spend_usd: number;
+  conversions: number;
+  avg_zip_home_value_usd: number | null;
+  avg_zip_home_upper_quartile_usd: number | null;
+  avg_zip_mortgaged_units: number | null;
+  synced_at: string;
+}
+
+export interface BqPaidOrganicRow {
+  query_norm: string;
+  paid_clicks: number;
+  paid_spend_usd: number;
+  paid_conversions: number;
+  organic_clicks: number;
+  organic_impressions: number;
+  avg_organic_pos: number | null;
+  cross_channel_action: string;
+  synced_at: string;
+}
+
+export interface BqDiagnosticsPayload {
+  impression_share: BqImpressionShareRow[];
+  zip_equity: BqZipEquityRow[];
+  paid_organic: BqPaidOrganicRow[];
+  last_synced_at: string | null;
+}
+
+export interface VpsJobStatus {
+  unit: string;
+  service: string;
+  next_run: string;
+  last_run: string;
+  active_state: string;
+  sub_state: string;
+  result: string;
+}
+
+export interface VpsJobsPayload {
+  host: string;
+  available: boolean;
+  synced_at: string;
+  jobs: VpsJobStatus[];
+}
+
+export interface VpsTriggerResult {
+  unit: string;
+  ok: boolean;
+  message: string;
+}
+
+export interface VpsLogsPayload {
+  unit: string;
+  lines: string[];
 }

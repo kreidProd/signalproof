@@ -137,6 +137,8 @@ pub fn build_router_with_state(state: AppState) -> Router {
         .route("/api/reboot/ml/stop", post(reboot_ml_stop_handler))
         .route("/api/reboot/ml/apply", post(reboot_ml_apply_handler))
         .route("/api/reboot/ml/simulate", post(reboot_ml_simulate_handler))
+        .route("/api/reboot/ml/keywords", get(reboot_ml_keywords_handler))
+        .route("/api/reboot/ml/bigquery", get(reboot_ml_bigquery_handler))
         .route("/api/import/linear", post(import_linear_handler))
         .route("/api/internal/refresh", post(internal_refresh_handler))
         .route("/api/events", get(events_handler))
@@ -631,6 +633,17 @@ async fn reboot_ml_simulate_handler(Json(input): Json<SimulateMlInput>) -> Respo
         Ok(payload) => Json(payload).into_response(),
         Err((code, msg)) => status_err(code, msg),
     }
+}
+
+async fn reboot_ml_keywords_handler(Query(q): Query<MlStatusQuery>) -> Response {
+    let org_id = q
+        .org_id
+        .unwrap_or_else(|| "b44d0f7d-b4d6-4c32-8236-c1f9dfd6dba0".to_string());
+    Json(reboot_ml::get_keyword_projections(&org_id).await).into_response()
+}
+
+async fn reboot_ml_bigquery_handler() -> Response {
+    Json(reboot_ml::get_bq_diagnostics().await).into_response()
 }
 
 #[cfg(test)]

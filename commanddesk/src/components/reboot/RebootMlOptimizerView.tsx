@@ -3,12 +3,15 @@ import { Check, ExternalLink, Play, RefreshCw, Save, Square } from 'lucide-react
 import { api } from '../../lib/api';
 import { useCommandStore } from '../../store/useCommandStore';
 import type {
+  BqDiagnosticsPayload,
+  MlKeywordProjectionsPayload,
   MlReportSummary,
   MlRunState,
   MlSimulationPayload,
   MlStatusPayload,
   MlWeights,
 } from '../../types/domain';
+import { BigQueryDiagnosticsCard } from './BigQueryDiagnosticsCard';
 import { KpiCard, ModePill, MonteCarloBar, SectionHeader, formatUsd } from './RebootPrimitives';
 import { clampWeight, computeTrainingReadinessPct, weightsEqual } from './mlHelpers';
 
@@ -157,7 +160,7 @@ function MlLiveRunPanel({
                   setConfirmApply(false);
                   onStart('full');
                 }}
-                className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[var(--cd-text)] px-3 text-[12px] font-semibold text-[var(--cd-bg)] hover:opacity-90"
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[var(--cd-text)] px-3 text-[12px] font-semibold text-[var(--cd-surface)] hover:opacity-90"
               >
                 <Play className="h-3.5 w-3.5" />
                 Run Full Pipeline (Colab)
@@ -262,7 +265,7 @@ function MlWeightTunerCard({
           type="button"
           disabled={!dirty || saving}
           onClick={onSave}
-          className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[var(--cd-text)] px-3 text-[12px] font-semibold text-[var(--cd-bg)] hover:opacity-90 disabled:opacity-40"
+          className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[var(--cd-text)] px-3 text-[12px] font-semibold text-[var(--cd-surface)] hover:opacity-90 disabled:opacity-40"
         >
           <Save className="h-3.5 w-3.5" />
           {saving ? 'Saving...' : dirty ? 'Save Weights' : 'Saved'}
@@ -470,7 +473,7 @@ function MlSimulationLab({
             type="button"
             disabled={running}
             onClick={() => onRunOne(scenario)}
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[var(--cd-text)] px-3 text-[12px] font-semibold text-[var(--cd-bg)] hover:opacity-90 disabled:opacity-45"
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[var(--cd-text)] px-3 text-[12px] font-semibold text-[var(--cd-surface)] hover:opacity-90 disabled:opacity-45"
           >
             <Play className="h-3.5 w-3.5" />
             {running ? 'Simulating...' : 'Run 10k Monte Carlo'}
@@ -499,7 +502,7 @@ function MlSimulationLab({
               }}
               className={`h-7 rounded-full px-3 text-[11.5px] font-medium transition-colors ${
                 active
-                  ? 'bg-[var(--cd-text)] text-[var(--cd-bg)]'
+                  ? 'bg-[var(--cd-text)] text-[var(--cd-surface)]'
                   : 'border border-[var(--cd-border)] bg-[var(--cd-bg)] text-[var(--cd-muted)] hover:text-[var(--cd-text)]'
               }`}
             >
@@ -639,6 +642,169 @@ function MlSimulationLab({
   );
 }
 
+function msgFromErr(err: unknown, fallback: string): string {
+  return err instanceof Error ? err.message : fallback;
+}
+
+function MlKpiGrid({ payload }: { payload: MlStatusPayload }) {
+  const latest = payload.reports[0];
+  const readiness = computeTrainingReadinessPct(payload.progress);
+  return (
+    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <KpiCard
+        label="GBDT Training Readiness"
+        value={`${readiness}%`}
+        sub={`${payload.progress.total_leads}/${payload.progress.min_leads_for_gbdt} leads · ${payload.progress.closed_jobs}/${payload.progress.min_closed_for_gbdt} closed`}
+      />
+      <KpiCard
+        label="Close Classifier ROC-AUC"
+        value={latest ? latest.close_roc_auc.toFixed(2) : '—'}
+        sub={latest ? latest.backend : 'No runs yet'}
+      />
+      <KpiCard
+        label="Profit Regressor MAE"
+        value={latest ? formatUsd(latest.profit_mae_usd) : '—'}
+        sub={latest ? `${latest.waste_clusters} waste clusters` : 'Awaiting first run'}
+      />
+      <KpiCard
+        label="Ops Attribution Volume"
+        value={payload.progress.search_term_rows.toLocaleString()}
+        sub={`${payload.progress.total_leads} CRM leads · ${payload.reports.length} reports`}
+      />
+    </div>
+  );
+}
+
+const KW_VERDICT_STYLE: Record<string, { bg: string; fg: string }> = {
+  Working: { bg: 'var(--cd-emerald-bg)', fg: 'var(--cd-emerald-fg)' },
+  Watch: { bg: 'var(--cd-amber-bg)', fg: 'var(--cd-amber-fg)' },
+  Wasting: {
+    bg: 'var(--cd-red-bg, rgba(239,68,68,0.12))',
+    fg: 'var(--cd-red-fg, #EF4444)',
+  },
+};
+
+function MlKeywordProjectionsPanel({ data }: { data: MlKeywordProjectionsPayload | null }) {
+  const [filter, setFilter] = useState<'All' | 'Working' | 'Watch' | 'Wasting'>('All');
+  if (!data) return null;
+
+  const filtered =
+    filter === 'All' ? data.keywords : data.keywords.filter((k) => k.verdict === filter);
+
+  return (
+    <div className="space-y-4">
+      {data.channels.length > 0 ? (
+        <div className="rounded-xl border border-[var(--cd-border)] bg-[var(--cd-surface)] p-4">
+          <div className="mb-3 flex items-center justify-between">
+            <h2 className="text-[14px] font-semibold text-[var(--cd-text)]">
+              Arc CRM Channel Totality (Google Ads · SEO / GEO · Direct)
+            </h2>
+            <span className="text-[11.5px] text-[var(--cd-muted)]">
+              Live read-only from roofer-crm
+            </span>
+          </div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            {data.channels.map((c) => (
+              <div
+                key={c.channel}
+                className="rounded-lg border border-[var(--cd-border)] bg-[var(--cd-bg)] p-3"
+              >
+                <div className="flex items-center justify-between text-[12px]">
+                  <span className="font-medium text-[var(--cd-text)]">{c.channel}</span>
+                  <span className="font-mono text-[11.5px] text-[var(--cd-muted)]">
+                    {c.share_pct.toFixed(1)}%
+                  </span>
+                </div>
+                <div className="mt-1.5 font-mono text-[18px] font-semibold tabular-nums text-[var(--cd-text)]">
+                  {c.leads} leads · {c.won_or_completed} won
+                </div>
+                <div className="mt-0.5 text-[11.5px] text-[var(--cd-muted)]">
+                  Revenue {formatUsd(c.revenue_usd)}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : null}
+
+      <div className="rounded-xl border border-[var(--cd-border)] bg-[var(--cd-surface)] p-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--cd-border)] pb-3">
+          <div>
+            <h2 className="text-[14px] font-semibold text-[var(--cd-text)]">
+              Keyword Projections — What&apos;s Working vs. Wasting
+            </h2>
+            <p className="text-[12px] text-[var(--cd-muted)]">
+              Top {data.total_terms} search terms from ops attribution ({data.working_count} working,{' '}
+              {data.watch_count} watch, {data.wasting_count} wasting).
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {(['All', 'Working', 'Watch', 'Wasting'] as const).map((tab) => (
+              <button
+                key={tab}
+                type="button"
+                onClick={() => setFilter(tab)}
+                className={`h-7 rounded-full px-3 text-[11.5px] font-medium ${
+                  filter === tab
+                    ? 'bg-[var(--cd-text)] text-[var(--cd-surface)]'
+                    : 'border border-[var(--cd-border)] bg-[var(--cd-bg)] text-[var(--cd-muted)] hover:text-[var(--cd-text)]'
+                }`}
+              >
+                {tab}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="mt-3 max-h-80 overflow-y-auto rounded-lg border border-[var(--cd-border)]">
+          <table className="w-full text-left text-[12.5px]">
+            <thead className="sticky top-0 border-b border-[var(--cd-border)] bg-[var(--cd-bg)] text-[11px] font-semibold uppercase text-[var(--cd-muted)]">
+              <tr>
+                <th className="px-3 py-2">Search Term</th>
+                <th className="px-3 py-2">Market</th>
+                <th className="px-3 py-2">Clicks</th>
+                <th className="px-3 py-2">30d Spend</th>
+                <th className="px-3 py-2">Leads / Won</th>
+                <th className="px-3 py-2">30d Net Profit</th>
+                <th className="px-3 py-2">Verdict</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[var(--cd-border)]">
+              {filtered.slice(0, 30).map((k, idx) => {
+                const st = KW_VERDICT_STYLE[k.verdict] ?? KW_VERDICT_STYLE.Watch;
+                return (
+                  <tr key={`${k.search_term}-${idx}`} className="h-10">
+                    <td className="px-3 font-medium text-[var(--cd-text)]">{k.search_term}</td>
+                    <td className="px-3 text-[var(--cd-muted)]">{k.market_geo}</td>
+                    <td className="px-3 font-mono tabular-nums text-[var(--cd-text)]">{k.clicks}</td>
+                    <td className="px-3 font-mono tabular-nums text-[var(--cd-text)]">
+                      {formatUsd(k.projected_30d_spend_usd)}
+                    </td>
+                    <td className="px-3 font-mono tabular-nums text-[var(--cd-text)]">
+                      {k.crm_leads} / {k.closed_jobs}
+                    </td>
+                    <td className="px-3 font-mono tabular-nums text-[var(--cd-text)]">
+                      {formatUsd(k.projected_30d_profit_usd)}
+                    </td>
+                    <td className="px-3">
+                      <span
+                        className="inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold"
+                        style={{ backgroundColor: st.bg, color: st.fg }}
+                      >
+                        {k.verdict}
+                      </span>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function RebootMlOptimizerView() {
   const showToast = useCommandStore((s) => s.showToast);
   const [payload, setPayload] = useState<MlStatusPayload | null>(null);
@@ -647,6 +813,8 @@ export function RebootMlOptimizerView() {
   const [scenario, setScenario] = useState('baseline');
   const [simPayload, setSimPayload] = useState<MlSimulationPayload | null>(null);
   const [simRunning, setSimRunning] = useState(false);
+  const [kwPayload, setKwPayload] = useState<MlKeywordProjectionsPayload | null>(null);
+  const [bqPayload, setBqPayload] = useState<BqDiagnosticsPayload | null>(null);
 
   const runSim = useCallback(
     async (orgId: string, scKey: string, w: MlWeights) => {
@@ -655,7 +823,7 @@ export function RebootMlOptimizerView() {
         const res = await api.runRebootMlSimulation(orgId, scKey, w, 10000);
         setSimPayload(res);
       } catch (err) {
-        showToast(err instanceof Error ? err.message : 'Simulation failed');
+        showToast(msgFromErr(err, 'Simulation failed'));
       } finally {
         setSimRunning(false);
       }
@@ -668,6 +836,8 @@ export function RebootMlOptimizerView() {
       const next = await api.fetchRebootMlStatus(orgId);
       setPayload(next);
       setDraftWeights((prev) => (prev ? prev : next.weights));
+      void api.fetchRebootMlKeywords(next.selected_org_id).then(setKwPayload).catch(() => {});
+      void api.fetchRebootMlBigQuery().then(setBqPayload).catch(() => {});
       setSimPayload((prev) => {
         if (!prev) {
           void runSim(next.selected_org_id, 'baseline', next.weights);
@@ -695,7 +865,6 @@ export function RebootMlOptimizerView() {
   }
 
   const latest = payload.reports[0];
-  const readiness = computeTrainingReadinessPct(payload.progress);
   const dirty = !weightsEqual(draftWeights, payload.weights);
 
   const handleSave = async () => {
@@ -706,7 +875,7 @@ export function RebootMlOptimizerView() {
       setDraftWeights(saved);
       showToast('ML weights saved to ops.');
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Failed to save weights');
+      showToast(msgFromErr(err, 'Failed to save weights'));
     } finally {
       setSaving(false);
     }
@@ -717,7 +886,7 @@ export function RebootMlOptimizerView() {
       const runState = await api.startRebootMlRun(payload.selected_org_id, mode);
       setPayload((p) => (p ? { ...p, run_state: runState } : p));
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Failed to start ML run');
+      showToast(msgFromErr(err, 'Failed to start ML run'));
     }
   };
 
@@ -733,7 +902,7 @@ export function RebootMlOptimizerView() {
       setPayload((p) => (p ? { ...p, run_state: runState } : p));
       showToast('Applying pending negative keywords...');
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Failed to apply report');
+      showToast(msgFromErr(err, 'Failed to apply report'));
     }
   };
 
@@ -760,28 +929,7 @@ export function RebootMlOptimizerView() {
         }
       />
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <KpiCard
-          label="GBDT Training Readiness"
-          value={`${readiness}%`}
-          sub={`${payload.progress.total_leads}/${payload.progress.min_leads_for_gbdt} leads · ${payload.progress.closed_jobs}/${payload.progress.min_closed_for_gbdt} closed`}
-        />
-        <KpiCard
-          label="Close Classifier ROC-AUC"
-          value={latest ? latest.close_roc_auc.toFixed(2) : '—'}
-          sub={latest ? latest.backend : 'No runs yet'}
-        />
-        <KpiCard
-          label="Profit Regressor MAE"
-          value={latest ? formatUsd(latest.profit_mae_usd) : '—'}
-          sub={latest ? `${latest.waste_clusters} waste clusters` : 'Awaiting first run'}
-        />
-        <KpiCard
-          label="Ops Attribution Volume"
-          value={payload.progress.search_term_rows.toLocaleString()}
-          sub={`${payload.progress.total_leads} CRM leads · ${payload.reports.length} reports`}
-        />
-      </div>
+      <MlKpiGrid payload={payload} />
 
       <MlOffloadLinksBar />
 
@@ -808,6 +956,13 @@ export function RebootMlOptimizerView() {
         onSelectScenario={setScenario}
         onRunOne={(scKey) => void runSim(payload.selected_org_id, scKey, draftWeights)}
         onCompareAll={() => void runSim(payload.selected_org_id, 'compare_all', draftWeights)}
+      />
+
+      <MlKeywordProjectionsPanel data={kwPayload} />
+
+      <BigQueryDiagnosticsCard
+        data={bqPayload}
+        onRefresh={() => void api.fetchRebootMlBigQuery().then(setBqPayload).catch(() => {})}
       />
 
       <MlHistoryTable reports={payload.reports} />
