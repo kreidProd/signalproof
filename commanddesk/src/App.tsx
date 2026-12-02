@@ -79,8 +79,8 @@ const REBOOT_TAB_RENDERERS: Record<RebootTab, () => React.ReactNode> = {
   coo: () => <RebootCooDesk />,
   cro: () => <RebootCroDesk />,
   intel: () => <RebootIntelView />,
-  ml_optimizer: () => <RebootMlOptimizerView />,
-  moneyball: () => <RebootMlOptimizerView />,
+  ml_optimizer: () => <RebootMlOptimizerView mode="optimizer" />,
+  moneyball: () => <RebootMlOptimizerView mode="moneyball" />,
   approvals: () => <RebootApprovalsView />,
 };
 

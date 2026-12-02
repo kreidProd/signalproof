@@ -1,3 +1,4 @@
+import { Bell, CheckCircle2, ShieldAlert, XCircle } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { LoadingState } from '@/components/ui';
 import type {
@@ -211,7 +212,7 @@ function NotificationRulesTable({
                     type="button"
                     data-testid={`rule-toggle-${r.trigger_key}`}
                     onClick={() => onToggle(r.trigger_key, !r.enabled)}
-                    className="inline-flex h-9 items-center rounded-lg px-3.5 font-mono text-[12.5px] font-semibold transition-colors"
+                    className="inline-flex h-7 items-center rounded-md px-3 font-mono text-[12px] font-semibold transition-colors"
                     style={{
                       backgroundColor: r.enabled ? 'var(--cd-emerald-bg)' : 'var(--cd-hover)',
                       color: r.enabled ? 'var(--cd-emerald-fg)' : 'var(--cd-muted)',
@@ -280,6 +281,61 @@ function IntelSections({
   );
 }
 
+function IntelKpiGrid({
+  openIncidents,
+  workingCount,
+  guardrailsCount,
+  activeRules,
+  totalRules,
+}: {
+  openIncidents: number;
+  workingCount: number;
+  guardrailsCount: number;
+  activeRules: number;
+  totalRules: number;
+}) {
+  return (
+    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <KpiCard
+        icon={ShieldAlert}
+        iconTone={openIncidents > 0 ? 'bg-[var(--cd-amber-bg)] text-[var(--cd-amber-fg)]' : 'bg-[var(--cd-emerald-bg)] text-[var(--cd-emerald-fg)]'}
+        badge={openIncidents > 0 ? 'Alert' : 'Clear'}
+        badgeTone={openIncidents > 0 ? 'warning' : 'success'}
+        label="Open Health Incidents"
+        value={String(openIncidents)}
+        sub="From COO heartbeats"
+      />
+      <KpiCard
+        icon={CheckCircle2}
+        iconTone="bg-[var(--cd-emerald-bg)] text-[var(--cd-emerald-fg)]"
+        badge="Verified"
+        badgeTone="success"
+        label="What's Working"
+        value={String(workingCount)}
+        sub="Verified wins"
+      />
+      <KpiCard
+        icon={XCircle}
+        iconTone="bg-[var(--cd-red-bg)] text-[var(--cd-red-fg)]"
+        badge="Guardrails"
+        badgeTone="error"
+        label="What's Not Working / Guardrails"
+        value={String(guardrailsCount)}
+        sub="Watch / avoid"
+      />
+      <KpiCard
+        icon={Bell}
+        iconTone="bg-[var(--cd-indigo-bg)] text-[var(--cd-accent)]"
+        badge="Slack"
+        badgeTone="info"
+        label="Active Slack Rules"
+        value={`${activeRules}/${totalRules}`}
+        sub="Hybrid pager config"
+      />
+    </div>
+  );
+}
+
 export function RebootIntelView() {
   const intel = useCommandStore((s) => s.rebootIntel);
   const coo = useCommandStore((s) => s.rebootCoo);
@@ -333,12 +389,13 @@ export function RebootIntelView() {
         }
       />
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <KpiCard label="Open Health Incidents" value={String(coo?.open_incidents ?? 0)} sub="From COO heartbeats" />
-        <KpiCard label="What's Working" value={String(intel.working_lessons.length)} sub="Verified wins" />
-        <KpiCard label="What's Not Working / Guardrails" value={String(intel.not_working_lessons.length)} sub="Watch / avoid" />
-        <KpiCard label="Active Slack Rules" value={`${activeRules}/${intel.notification_rules.length}`} sub="Hybrid pager config" />
-      </div>
+      <IntelKpiGrid
+        openIncidents={coo?.open_incidents ?? 0}
+        workingCount={intel.working_lessons.length}
+        guardrailsCount={intel.not_working_lessons.length}
+        activeRules={activeRules}
+        totalRules={intel.notification_rules.length}
+      />
 
       <div
         data-testid="intel-filter-bar"
@@ -349,7 +406,7 @@ export function RebootIntelView() {
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Search Google shifts, lessons, Slack rules..."
-          className="h-9 min-w-[210px] flex-1 rounded-lg border border-[var(--cd-border)] bg-[var(--cd-bg)] px-3 text-[13px] text-[var(--cd-text)] placeholder:text-[var(--cd-muted)]"
+          className="h-9 min-w-[210px] flex-1 rounded-lg border border-[var(--cd-border)] bg-[var(--cd-canvas)] px-3 text-[13px] text-[var(--cd-text)] placeholder:text-[var(--cd-muted)]"
         />
         <div className="flex flex-wrap items-center gap-1.5">
           {INTEL_SECTIONS.map((sec) => (

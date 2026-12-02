@@ -806,7 +806,21 @@ function MlKeywordProjectionsPanel({ data }: { data: MlKeywordProjectionsPayload
   );
 }
 
-export function RebootMlOptimizerView() {
+function mlHeaderCopy(mode: 'optimizer' | 'moneyball') {
+  if (mode === 'moneyball') {
+    return {
+      title: 'Moneyball Projections — 10,000-Trial Monte Carlo & Keyword Odds',
+      subtitle: 'Scenario stress-testing, market win probabilities, and keyword conversion projections.',
+    };
+  }
+  return {
+    title: 'ML Optimizer — Job-Margin & Waste Engine',
+    subtitle: 'Live Colab GPU pipeline, cold-start training readiness, and hyperparameter guardrails.',
+  };
+}
+
+export function RebootMlOptimizerView({ mode = 'optimizer' }: { mode?: 'optimizer' | 'moneyball' } = {}) {
+  const headerCopy = mlHeaderCopy(mode);
   const showToast = useCommandStore((s) => s.showToast);
   const [payload, setPayload] = useState<MlStatusPayload | null>(null);
   const [draftWeights, setDraftWeights] = useState<MlWeights | null>(null);
@@ -913,8 +927,8 @@ export function RebootMlOptimizerView() {
   return (
     <div className="space-y-5 p-6">
       <SectionHeader
-        title="ML Optimizer — Job-Margin & Waste Engine"
-        subtitle="Live Colab GPU pipeline, cold-start training readiness, and hyperparameter guardrails."
+        title={headerCopy.title}
+        subtitle={headerCopy.subtitle}
         right={
           <>
             <ModePill mode={payload.mode} />

@@ -1,6 +1,7 @@
+import { CalendarCheck, CheckCircle2, DollarSign, TrendingUp, Users } from 'lucide-react';
 import { useCommandStore } from '../../store/useCommandStore';
 import { LoadingState } from '@/components/ui';
-import { formatCount, formatPct, formatUsd, KpiCard, ModePill, SectionHeader } from './RebootPrimitives';
+import { formatCount, formatPct, formatUsd, KpiCard, ModePill, MonteCarloBar, SectionHeader } from './RebootPrimitives';
 import { summarizeClientSop } from './sopCoupling';
 
 function CroClientConversionTable() {
@@ -38,7 +39,7 @@ function CroClientConversionTable() {
               <th className="py-2 pr-3">Insp / Goal</th>
               <th className="py-2 pr-3">Signed</th>
               <th className="py-2 pr-3">CPI</th>
-              <th className="py-2 pr-3">MC P(Goal)</th>
+              <th className="py-2 pr-3">Hit Goal (Proj.)</th>
               <th className="py-2 pr-3">SOP %</th>
               <th className="py-2">Checkpoints</th>
             </tr>
@@ -67,8 +68,8 @@ function CroClientConversionTable() {
                   </td>
                   <td className="py-2 pr-3 font-mono tabular-nums">{formatCount(c.signed)}</td>
                   <td className="py-2 pr-3 font-mono tabular-nums">{formatUsd(c.cost_per_inspection)}</td>
-                  <td className="py-2 pr-3 font-mono tabular-nums text-emerald-500">
-                    {formatPct(c.monte_carlo?.hit_goal_prob_pct)}
+                  <td className="py-2 pr-3">
+                    <MonteCarloBar probPct={c.monte_carlo?.hit_goal_prob_pct ?? 0} band="" />
                   </td>
                   <td className="py-2 pr-3 font-mono tabular-nums">{formatPct(sopPct)}</td>
                   <td className="py-2 font-mono tabular-nums text-[var(--cd-muted)]">
@@ -147,7 +148,7 @@ export function RebootCroDesk() {
   const mc = cro.monte_carlo;
 
   return (
-    <div className="flex-1 overflow-y-auto p-4 pb-8 md:p-6 space-y-6" data-testid="reboot-cro-view">
+    <div className="flex-1 overflow-y-auto p-4 pb-16 md:p-6 md:pb-16 space-y-6" data-testid="reboot-cro-view">
       <SectionHeader
         title="CRO Desk — Reboot Sales Funnel & Monte Carlo Revenue"
         subtitle="Connects -> Booked -> Showed -> Closed (Book rate bounded <= 100%, $1M+ gate at >= 70 Google reviews)."
@@ -155,11 +156,51 @@ export function RebootCroDesk() {
       />
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-        <KpiCard label="Book Rate" value={formatPct(f.book_rate_pct)} sub={`${f.booked} / ${f.connects} connects`} />
-        <KpiCard label="Show Rate" value={formatPct(f.show_rate_pct)} sub={`${f.showed} / ${f.booked} booked`} />
-        <KpiCard label="Close Rate" value={formatPct(f.close_rate_pct)} sub={`${f.closed} / ${f.showed} showed`} />
-        <KpiCard label="Over $1M Band" value={String(cro.over_1m_count)} sub={`${cro.under_1m_count} under $1M (<70 rev)`} />
-        <KpiCard label="Active Pipeline" value={formatUsd(cro.active_pipeline_usd)} sub="Zero PII aggregates" />
+        <KpiCard
+          icon={CalendarCheck}
+          iconTone="bg-[var(--cd-indigo-bg)] text-[var(--cd-accent)]"
+          badge="Funnel"
+          badgeTone="info"
+          label="Book Rate"
+          value={formatPct(f.book_rate_pct)}
+          sub={`${f.booked} / ${f.connects} connects`}
+        />
+        <KpiCard
+          icon={Users}
+          iconTone="bg-[var(--cd-indigo-bg)] text-[var(--cd-accent)]"
+          badge="Showed"
+          badgeTone="info"
+          label="Show Rate"
+          value={formatPct(f.show_rate_pct)}
+          sub={`${f.showed} / ${f.booked} booked`}
+        />
+        <KpiCard
+          icon={CheckCircle2}
+          iconTone="bg-[var(--cd-emerald-bg)] text-[var(--cd-emerald-fg)]"
+          badge="Closed"
+          badgeTone="success"
+          label="Close Rate"
+          value={formatPct(f.close_rate_pct)}
+          sub={`${f.closed} / ${f.showed} showed`}
+        />
+        <KpiCard
+          icon={TrendingUp}
+          iconTone="bg-[var(--cd-emerald-bg)] text-[var(--cd-emerald-fg)]"
+          badge=">= 70 rev"
+          badgeTone="success"
+          label="Over $1M Band"
+          value={String(cro.over_1m_count)}
+          sub={`${cro.under_1m_count} under $1M (<70 rev)`}
+        />
+        <KpiCard
+          icon={DollarSign}
+          iconTone="bg-[var(--cd-emerald-bg)] text-[var(--cd-emerald-fg)]"
+          badge="Pipeline"
+          badgeTone="success"
+          label="Active Pipeline"
+          value={formatUsd(cro.active_pipeline_usd)}
+          sub="Zero PII aggregates"
+        />
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">
@@ -186,7 +227,7 @@ export function RebootCroDesk() {
             <h2 className="text-[13.5px] font-semibold text-[var(--cd-text)]">
               Monte Carlo Revenue Forecast ({mc.trials.toLocaleString()} trials)
             </h2>
-            <span className="font-mono text-[12px] font-semibold text-emerald-500">
+            <span className="font-mono text-[12px] font-semibold text-[var(--cd-emerald-fg)]">
               {formatPct(mc.hit_target_prob_pct)} P(Hit $20k)
             </span>
           </div>
