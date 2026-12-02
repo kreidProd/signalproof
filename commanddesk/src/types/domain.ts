@@ -159,12 +159,14 @@ export type WorkspaceSlug = 'signalproof' | 'reboot-ops';
 export type RebootTab =
   | 'overview'
   | 'client_profile'
+  | 'onboarding_tracking'
   | 'ads_sop'
   | 'seo_sop'
   | 'coo'
   | 'cro'
   | 'intel'
   | 'ml_optimizer'
+  | 'moneyball'
   | 'approvals';
 
 export interface IntelLesson {

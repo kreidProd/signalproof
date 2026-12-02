@@ -17,6 +17,7 @@ import { RebootCooDesk } from './components/reboot/RebootCooDesk';
 import { RebootCroDesk } from './components/reboot/RebootCroDesk';
 import { RebootIntelView } from './components/reboot/RebootIntelView';
 import { RebootMlOptimizerView } from './components/reboot/RebootMlOptimizerView';
+import { RebootOnboardingView } from './components/reboot/RebootOnboardingView';
 import { RebootOverview } from './components/reboot/RebootOverview';
 import { RebootSopView } from './components/reboot/RebootSopView';
 import { subscribeEvents } from './lib/api';
@@ -28,11 +29,13 @@ import type { Issue, RebootTab } from './types/domain';
 const MOBILE_REBOOT_TABS: { id: RebootTab; label: string }[] = [
   { id: 'overview', label: 'Overview' },
   { id: 'client_profile', label: 'Profile' },
+  { id: 'onboarding_tracking', label: 'Onboarding' },
   { id: 'ads_sop', label: 'Ads SOP' },
   { id: 'seo_sop', label: 'SEO SOP' },
   { id: 'coo', label: 'COO' },
   { id: 'cro', label: 'CRO' },
   { id: 'intel', label: 'Intel' },
+  { id: 'moneyball', label: 'Moneyball' },
   { id: 'approvals', label: 'Approvals' },
 ];
 
@@ -67,27 +70,22 @@ function MobileRebootTabBar({
   );
 }
 
+const REBOOT_TAB_RENDERERS: Record<RebootTab, () => React.ReactNode> = {
+  overview: () => <RebootOverview />,
+  client_profile: () => <RebootClientProfile />,
+  onboarding_tracking: () => <RebootOnboardingView />,
+  ads_sop: () => <RebootSopView sopKind="ads" />,
+  seo_sop: () => <RebootSopView sopKind="seo" />,
+  coo: () => <RebootCooDesk />,
+  cro: () => <RebootCroDesk />,
+  intel: () => <RebootIntelView />,
+  ml_optimizer: () => <RebootMlOptimizerView />,
+  moneyball: () => <RebootMlOptimizerView />,
+  approvals: () => <RebootApprovalsView />,
+};
+
 function renderRebootTab(tab: RebootTab) {
-  switch (tab) {
-    case 'overview':
-      return <RebootOverview />;
-    case 'client_profile':
-      return <RebootClientProfile />;
-    case 'ads_sop':
-      return <RebootSopView sopKind="ads" />;
-    case 'seo_sop':
-      return <RebootSopView sopKind="seo" />;
-    case 'coo':
-      return <RebootCooDesk />;
-    case 'cro':
-      return <RebootCroDesk />;
-    case 'intel':
-      return <RebootIntelView />;
-    case 'ml_optimizer':
-      return <RebootMlOptimizerView />;
-    case 'approvals':
-      return <RebootApprovalsView />;
-  }
+  return REBOOT_TAB_RENDERERS[tab]();
 }
 
 function stepSelection(issues: Issue[], currentId: string | null, delta: 1 | -1): string | null {

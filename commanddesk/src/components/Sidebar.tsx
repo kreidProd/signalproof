@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronRight,
+  ChevronsUpDown,
   Eye,
   FlaskConical,
   Globe,
@@ -14,6 +15,7 @@ import {
   Inbox,
   Layers,
   LayoutGrid,
+  LineChart,
   Megaphone,
   Moon,
   Plus,
@@ -56,7 +58,10 @@ const REBOOT_GROUPS: { group: string; items: { id: RebootTab; label: string; ico
   },
   {
     group: 'CLIENTS',
-    items: [{ id: 'client_profile', label: 'Client Profiles', icon: Users }],
+    items: [
+      { id: 'client_profile', label: 'Client Profiles', icon: Users },
+      { id: 'onboarding_tracking', label: 'Onboarding & Tracking', icon: Activity },
+    ],
   },
   {
     group: 'DESKS & AI',
@@ -65,6 +70,7 @@ const REBOOT_GROUPS: { group: string; items: { id: RebootTab; label: string; ico
       { id: 'coo', label: 'COO Desk', icon: Briefcase },
       { id: 'cro', label: 'CRO Desk', icon: FlaskConical },
       { id: 'ml_optimizer', label: 'ML Optimizer', icon: HardHat },
+      { id: 'moneyball', label: 'Moneyball Projections', icon: LineChart },
     ],
   },
 ];
@@ -73,11 +79,13 @@ function RebootNavItem({
   item,
   active,
   pendingCount,
+  clientCount,
   onSelect,
 }: {
   item: { id: RebootTab; label: string; icon: typeof Layers };
   active: boolean;
   pendingCount: number;
+  clientCount: number;
   onSelect: (tab: RebootTab) => void;
 }) {
   const Icon = item.icon;
@@ -97,6 +105,11 @@ function RebootNavItem({
         strokeWidth={1.75}
       />
       <span className="flex-1 truncate text-left">{item.label}</span>
+      {item.id === 'client_profile' && clientCount > 0 && (
+        <span className="rounded-full bg-[var(--cd-subtle)] px-2 py-0.5 text-[11px] font-medium text-[var(--cd-muted)]">
+          {clientCount}
+        </span>
+      )}
       {item.id === 'approvals' && pendingCount > 0 && (
         <span
           className="rounded-full px-2 py-0.5 text-[11px] font-semibold"
@@ -112,10 +125,12 @@ function RebootNavItem({
 function RebootNavList({
   activeTab,
   pendingCount,
+  clientCount,
   onSelect,
 }: {
   activeTab: RebootTab;
   pendingCount: number;
+  clientCount: number;
   onSelect: (tab: RebootTab) => void;
 }) {
   return (
@@ -131,6 +146,7 @@ function RebootNavList({
               item={item}
               active={activeTab === item.id}
               pendingCount={pendingCount}
+              clientCount={clientCount}
               onSelect={onSelect}
             />
           ))}
@@ -210,46 +226,6 @@ function ProjectTreeItem({ project, milestones, activeNav, onSelectNav }: Projec
           })}
         </div>
       )}
-    </div>
-  );
-}
-
-function WorkspaceSwitcher({
-  isReboot,
-  onSwitch,
-}: {
-  isReboot: boolean;
-  onSwitch: (slug: 'signalproof' | 'reboot-ops') => void;
-}) {
-  return (
-    <div
-      data-testid="workspace-switcher"
-      className="grid grid-cols-2 gap-1 rounded-lg border border-[var(--cd-border)] bg-[var(--cd-surface)] p-0.5 text-[11.5px]"
-    >
-      <button
-        type="button"
-        data-testid="ws-signalproof"
-        onClick={() => onSwitch('signalproof')}
-        className={`rounded-md py-1 font-medium transition-colors ${
-          !isReboot
-            ? 'bg-[var(--cd-selected)] text-[var(--cd-text)]'
-            : 'text-[var(--cd-muted)] hover:text-[var(--cd-text)]'
-        }`}
-      >
-        SignalProof
-      </button>
-      <button
-        type="button"
-        data-testid="ws-reboot-ops"
-        onClick={() => onSwitch('reboot-ops')}
-        className={`rounded-md py-1 font-medium transition-colors ${
-          isReboot
-            ? 'bg-[var(--cd-selected)] text-[var(--cd-text)]'
-            : 'text-[var(--cd-muted)] hover:text-[var(--cd-text)]'
-        }`}
-      >
-        Reboot Ops
-      </button>
     </div>
   );
 }
@@ -406,17 +382,56 @@ function SidebarHeader({
   wsName: string;
   onSwitch: (slug: 'signalproof' | 'reboot-ops') => void;
 }) {
+  const [open, setOpen] = useState(false);
+
   return (
-    <div className="px-3 pt-3 pb-2 space-y-2 border-b border-[var(--cd-border)]">
-      <div className="flex items-center gap-2.5 px-0.5">
-        <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[var(--cd-cta-bg)] text-[12px] font-semibold text-[var(--cd-cta-fg)]">
-          {isReboot ? 'R' : wsLetter}
-        </div>
-        <span className="truncate text-[14px] font-semibold tracking-[-0.01em] text-[var(--cd-text)]">
-          {isReboot ? 'Reboot Ops' : wsName}
+    <div className="relative border-b border-[var(--cd-border)] p-3">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        className="flex h-10 w-full items-center justify-between rounded-xl border border-[var(--cd-border)] bg-[var(--cd-surface)] px-2.5 text-[13px] font-semibold text-[var(--cd-text)] shadow-xs hover:bg-[var(--cd-hover)]"
+      >
+        <span className="flex items-center gap-2 truncate">
+          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-[var(--cd-cta-bg)] text-[11px] font-bold text-[var(--cd-cta-fg)]">
+            {isReboot ? 'R' : wsLetter}
+          </span>
+          <span className="truncate">{isReboot ? 'Reboot Ops' : wsName}</span>
         </span>
-      </div>
-      <WorkspaceSwitcher isReboot={isReboot} onSwitch={onSwitch} />
+        <ChevronsUpDown className="h-3.5 w-3.5 shrink-0 text-[var(--cd-muted)]" strokeWidth={1.75} />
+      </button>
+
+      {open && (
+        <div className="absolute left-3 right-3 top-14 z-40 rounded-xl border border-[var(--cd-border)] bg-[var(--cd-surface)] p-1 shadow-lg">
+          <button
+            type="button"
+            data-testid="ws-reboot-ops"
+            onClick={() => {
+              onSwitch('reboot-ops');
+              setOpen(false);
+            }}
+            className={`flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-[12.5px] ${
+              isReboot ? 'bg-[var(--cd-subtle)] font-semibold text-[var(--cd-text)]' : 'text-[var(--cd-muted)] hover:bg-[var(--cd-hover)]'
+            }`}
+          >
+            <span>Reboot Ops</span>
+            {isReboot && <span className="text-[11px] text-[var(--cd-accent)]">Active</span>}
+          </button>
+          <button
+            type="button"
+            data-testid="ws-signalproof"
+            onClick={() => {
+              onSwitch('signalproof');
+              setOpen(false);
+            }}
+            className={`flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-[12.5px] ${
+              !isReboot ? 'bg-[var(--cd-subtle)] font-semibold text-[var(--cd-text)]' : 'text-[var(--cd-muted)] hover:bg-[var(--cd-hover)]'
+            }`}
+          >
+            <span>SignalProof</span>
+            {!isReboot && <span className="text-[11px] text-[var(--cd-accent)]">Active</span>}
+          </button>
+        </div>
+      )}
     </div>
   );
 }
@@ -439,7 +454,9 @@ export function Sidebar() {
 
   const needsInputCount = issues.reduce((acc, iss) => (iss.needs_user_input ? acc + 1 : acc), 0);
   const isReboot = activeWorkspaceSlug === 'reboot-ops';
-  const pendingApprovals = rebootOverview?.kpis.pending_approvals ?? 0;
+  const kpis = rebootOverview?.kpis;
+  const pendingApprovals = kpis ? kpis.pending_approvals : 0;
+  const clientCount = rebootOverview ? rebootOverview.clients.length : 0;
 
   return (
     <aside className="flex h-full w-[252px] shrink-0 flex-col border-r border-[var(--cd-border)] bg-[var(--cd-sidebar)] select-none">
@@ -451,7 +468,12 @@ export function Sidebar() {
       />
 
       {isReboot ? (
-        <RebootNavList activeTab={rebootTab} pendingCount={pendingApprovals} onSelect={setRebootTab} />
+        <RebootNavList
+          activeTab={rebootTab}
+          pendingCount={pendingApprovals}
+          clientCount={clientCount}
+          onSelect={setRebootTab}
+        />
       ) : (
         <SignalProofSidebarBody
           projects={projects.filter((p) => p.workspace_id !== 'ws-reboot')}
