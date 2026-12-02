@@ -353,7 +353,7 @@ export function SectionHeader({
 
 export function formatClientName(clientId: string, displayName: string): string {
   if (clientId.toLowerCase() === 'paula-hartley-clayton' || displayName.toLowerCase().includes('paula hartley')) {
-    return 'The 212';
+    return 'The 121';
   }
   return displayName;
 }
