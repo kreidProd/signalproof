@@ -120,18 +120,18 @@ main() {
   fi
 
   echo "=== 4. Install Docker & Docker Compose on VM ==="
-  local docker_install_cmd='if ! command -v docker >/dev/null 2>&1; then curl -fsSL https://get.docker.com | sh && sudo usermod -aG docker "$USER"; fi && sudo mkdir -p /opt/signalproof && sudo chown -R "$USER":"$USER" /opt/signalproof'
-  run_cmd gcloud compute ssh "${VM_NAME}" --zone="${GCP_ZONE}" ${proj_args[@]+"${proj_args[@]}"} --command="${docker_install_cmd}"
+  local docker_install_cmd='if ! command -v docker >/dev/null 2>&1; then curl -fsSL https://get.docker.com | sh && sudo usermod -aG docker "$USER"; fi && if ! swapon --show | grep -q .; then sudo fallocate -l 2G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile && sudo swapon /swapfile && echo "/swapfile none swap sw 0 0" | sudo tee -a /etc/fstab >/dev/null; fi && sudo apt-get update -qq && sudo apt-get install -y -qq python3-httpx && sudo mkdir -p /opt/signalproof && sudo chown -R "$USER":"$USER" /opt/signalproof'
+  run_cmd gcloud compute ssh "${VM_NAME}" --quiet --zone="${GCP_ZONE}" ${proj_args[@]+"${proj_args[@]}"} --command="${docker_install_cmd}"
 
   echo "=== 5. Sync Repo & .env to ${DEPLOY_DIR} ==="
   local archive="/tmp/signalproof-deploy.tar.gz"
-  run_cmd tar --exclude=".git" --exclude=".venv" --exclude="target" --exclude="web-ops/node_modules" --exclude=".wrangler" --exclude="seed_domains.txt" -czf "${archive}" .
-  run_cmd gcloud compute scp "${archive}" "${VM_NAME}:/tmp/signalproof-deploy.tar.gz" --zone="${GCP_ZONE}" ${proj_args[@]+"${proj_args[@]}"}
+  COPYFILE_DISABLE=1 run_cmd tar -h --exclude=".git" --exclude=".venv" --exclude="target" --exclude="node_modules" --exclude="web-ops/node_modules" --exclude="web-ops/dist" --exclude=".wrangler" --exclude="seed_domains.txt" --exclude="commanddesk" --exclude="docker-compose.override.yml" --exclude=".tmp-*" -czf "${archive}" .
+  run_cmd gcloud compute scp --quiet "${archive}" "${VM_NAME}:/tmp/signalproof-deploy.tar.gz" --zone="${GCP_ZONE}" ${proj_args[@]+"${proj_args[@]}"}
   run_cmd rm -f "${archive}"
 
   echo "=== 6. Configure Caddyfile (${DOMAIN}), Boot Compose, Verify Health & Watchdog Cron ==="
-  local remote_boot_cmd="tar -xzf /tmp/signalproof-deploy.tar.gz -C ${DEPLOY_DIR} && rm -f /tmp/signalproof-deploy.tar.gz && cd ${DEPLOY_DIR} && sed -i 's/^:80 {/${DOMAIN} {/' Caddyfile && SIDECAR_MEM_LIMIT=${SIDECAR_MAX_RAM} sudo docker compose up -d --build && curl -fsS http://127.0.0.1/healthz && (crontab -l 2>/dev/null | grep -v 'agents.watchdog'; echo '*/5 * * * * cd ${DEPLOY_DIR} && /usr/bin/python3 -m agents.watchdog >> /var/log/signalproof-watchdog.log 2>&1') | crontab -"
-  run_cmd gcloud compute ssh "${VM_NAME}" --zone="${GCP_ZONE}" ${proj_args[@]+"${proj_args[@]}"} --command="${remote_boot_cmd}"
+  local remote_boot_cmd="tar -xzf /tmp/signalproof-deploy.tar.gz -C ${DEPLOY_DIR} && rm -f /tmp/signalproof-deploy.tar.gz && cd ${DEPLOY_DIR} && sed -i 's/^:80 {/${DOMAIN} {/' Caddyfile && SIDECAR_MEM_LIMIT=${SIDECAR_MAX_RAM} sudo docker compose up -d --build && curl -fsS --retry 20 --retry-delay 6 --retry-all-errors --resolve ${DOMAIN}:443:127.0.0.1 https://${DOMAIN}/healthz && (crontab -l 2>/dev/null | grep -v 'agents.watchdog'; echo '*/5 * * * * cd ${DEPLOY_DIR} && /usr/bin/python3 -m agents.watchdog >> /var/log/signalproof-watchdog.log 2>&1') | crontab -"
+  run_cmd gcloud compute ssh "${VM_NAME}" --quiet --zone="${GCP_ZONE}" ${proj_args[@]+"${proj_args[@]}"} --command="${remote_boot_cmd}"
 
   echo "SignalProof GCP deployment complete! Point ${DOMAIN} -> ${STATIC_IP}"
 }
