@@ -1,0 +1,43 @@
+{
+  "loading": {
+    "workspace": "Loading workspace...",
+    "rebootOverview": "Loading Reboot Ops overview...",
+    "mlOptimizer": "Loading ML Optimizer...",
+    "intel": "Loading Intel & Research...",
+    "cooDesk": "Loading COO Desk...",
+    "croDesk": "Loading CRO Desk...",
+    "approvals": "Loading approvals & runs...",
+    "clientProfile": "Loading client profile & live connectors...",
+    "vpsLogs": "Loading logs...",
+    "budgetHeadroom": "Loading...",
+    "default": "Loading..."
+  },
+  "empty": {
+    "clientProfileSelect": "Select a client from Overview to inspect their profile.",
+    "vpsLogs": "(no log lines)",
+    "bqImpressionShare": "No BigQuery impression share rows synced yet.",
+    "bqZipEquity": "No BigQuery geo/ZIP rows synced yet.",
+    "bqPaidOrganic": "Awaiting first Google Search Console bulk export (searchconsole_sns_roofing lands within 48h)."
+  },
+  "actions": {
+    "refresh": "Refresh",
+    "refreshBq": "Refresh BQ",
+    "stop": "Stop",
+    "save": "Save"
+  },
+  "sections": {
+    "bqDiagnosticsTitle": "BigQuery Diagnostics (MCC + Census ACS + GSC)",
+    "bqDiagnosticsSubtitle": "Synced daily from gen-lang-client-0517591191",
+    "bqTabImpressionShare": "Impression Share",
+    "bqTabZipEquity": "ZIP Equity",
+    "bqTabPaidOrganic": "Paid vs. Organic SEO"
+  },
+  "status": {
+    "SCALE_BUDGET": "Scale Budget",
+    "FIX_QS_RSA_LP_FIRST": "Fix QS / RSA / LP First",
+    "HEALTHY": "Healthy",
+    "ORGANIC_TOP2_REVIEW_PAID_SPEND": "Organic Top 2 — Review Paid",
+    "SEO_GEO_CONTENT_GAP_BUILD_LP": "SEO / GEO Content Gap",
+    "MONITOR": "Monitor"
+  }
+}

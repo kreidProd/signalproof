@@ -12,6 +12,7 @@ import type {
   MlWeights,
 } from '../../types/domain';
 import { BigQueryDiagnosticsCard } from './BigQueryDiagnosticsCard';
+import { LoadingState } from '@/components/ui';
 import { KpiCard, ModePill, MonteCarloBar, SectionHeader, formatUsd } from './RebootPrimitives';
 import { clampWeight, computeTrainingReadinessPct, weightsEqual } from './mlHelpers';
 
@@ -861,7 +862,7 @@ export function RebootMlOptimizerView() {
   }, [payload?.run_state.status, payload?.selected_org_id, load]);
 
   if (!payload || !draftWeights) {
-    return <div className="p-6 text-[13px] text-[var(--cd-muted)]">Loading ML Optimizer...</div>;
+    return <LoadingState labelKey="mlOptimizer" variant="page" size="md" />;
   }
 
   const latest = payload.reports[0];

@@ -1,15 +1,12 @@
 import { useCommandStore } from '../../store/useCommandStore';
+import { LoadingState } from '@/components/ui';
 import { KpiCard, ModePill, SectionHeader } from './RebootPrimitives';
 
 export function RebootCooDesk() {
   const coo = useCommandStore((s) => s.rebootCoo);
 
   if (!coo) {
-    return (
-      <div className="flex flex-1 items-center justify-center text-[13px] text-[var(--cd-muted)]">
-        Loading COO Desk...
-      </div>
-    );
+    return <LoadingState labelKey="cooDesk" variant="page" size="md" className="flex-1" />;
   }
 
   return (
