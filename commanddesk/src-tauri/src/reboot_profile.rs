@@ -261,7 +261,7 @@ fn build_completeness(
         make_item("ga4_property_id", "Google Analytics (GA4)", "Analytics", opt_str(raw, "ga4_property_id"), "Connect GA4 property & GTM tag"),
         make_item("clarity_project_id", "Microsoft Clarity", "Analytics", opt_str(raw, "clarity_project_id"), "Install Clarity project snippet"),
         make_item("bing_site_url", "Bing Webmaster Tools", "Analytics", opt_str(raw, "bing_site_url").or_else(|| opt_str(raw, "website_url")), "Verify site URL in Bing Webmaster"),
-        make_item("crm_source", "CRM Pipeline Link", "CRM", client.crm_source.clone(), "Connect Reboot CRM or GHL"),
+        make_item("crm_source", "CRM Pipeline Link", "CRM", client.crm_source.clone(), "Connect Arc CRM"),
         make_item("contract_drive_url", "Signed Contract URL", "Onboarding", opt_str(raw, "contract_drive_url"), "Attach DocuSeal PDF"),
         make_item("goal", "Cycle Goal Documented", "Pacing", client.goal_window.clone(), "Set 30-day inspection target"),
         make_item("zoom_kickoff", "Kickoff / Zoom Setup", "Onboarding", zoom_val, "Schedule & confirm kickoff Zoom call"),

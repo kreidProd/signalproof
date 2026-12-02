@@ -1,8 +1,9 @@
+import { CheckCircle2, Clock, ShieldAlert, XCircle } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { LoadingState } from '@/components/ui';
 import { useCommandStore } from '../../store/useCommandStore';
 import type { RebootApprovalItem } from '../../types/domain';
-import { ModePill, SectionHeader } from './RebootPrimitives';
+import { KpiCard, ModePill, PaginationBar, SectionHeader, formatClientName } from './RebootPrimitives';
 
 const STATUS_FILTERS = ['All', 'Needs Kendall', 'Applied', 'Declined', 'Stale'] as const;
 
@@ -24,7 +25,13 @@ function formatApprovalPreview(raw: string): string {
   }
 }
 
-function ApprovalCard({
+function pillStyleFor(uiState: string): { bg: string; fg: string } {
+  if (uiState === 'Needs Kendall') return { bg: 'var(--cd-amber-bg)', fg: 'var(--cd-amber-fg)' };
+  if (uiState === 'Declined') return { bg: 'var(--cd-red-bg)', fg: 'var(--cd-red-fg)' };
+  return { bg: 'var(--cd-emerald-bg)', fg: 'var(--cd-emerald-fg)' };
+}
+
+function ApprovalRow({
   apr,
   onDecide,
 }: {
@@ -33,196 +40,210 @@ function ApprovalCard({
 }) {
   const [expanded, setExpanded] = useState(false);
   const isPending = apr.ui_state === 'Needs Kendall';
+  const pillStyle = pillStyleFor(apr.ui_state);
 
   return (
-    <div
-      data-testid={`approval-card-${apr.id}`}
-      className="rounded-xl border border-[var(--cd-border)] bg-[var(--cd-surface)] p-4 space-y-2.5"
-    >
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="font-mono text-[12.5px] font-semibold text-[var(--cd-text)]">
-            {apr.client_key}
-          </span>
-          <span className="rounded-md bg-[var(--cd-hover)] px-2.5 py-0.5 text-[11.5px] font-medium text-[var(--cd-muted)]">
-            {apr.kind.replace(/_/g, ' ')}
-          </span>
+    <>
+      <tr
+        data-testid={`approval-card-${apr.id}`}
+        className={`border-b border-[var(--cd-border)] ${isPending ? 'bg-amber-500/10' : ''}`}
+      >
+        <td className="px-4 py-2.5">
           <span
-            className="rounded-md px-2.5 py-0.5 text-[11.5px] font-semibold"
+            className="inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium"
             style={{
-              backgroundColor: isPending ? 'var(--cd-amber-bg)' : 'var(--cd-emerald-bg)',
-              color: isPending ? 'var(--cd-amber-fg)' : 'var(--cd-emerald-fg)',
+              borderColor: `color-mix(in srgb, ${pillStyle.fg} 25%, transparent)`,
+              backgroundColor: pillStyle.bg,
+              color: pillStyle.fg,
             }}
           >
             {apr.ui_state}
           </span>
-        </div>
-
-        <div className="flex items-center gap-2">
-          {isPending && (
-            <>
-              <button
-                type="button"
-                data-testid={`approve-btn-${apr.id}`}
-                onClick={() => onDecide('approve')}
-                className="inline-flex h-9 items-center rounded-lg bg-[var(--cd-text)] px-4 text-[13px] font-semibold text-[var(--cd-surface)] hover:opacity-90"
-              >
-                Approve
-              </button>
-              <button
-                type="button"
-                onClick={() => onDecide('decline')}
-                className="inline-flex h-9 items-center rounded-lg border border-[var(--cd-border)] bg-[var(--cd-surface)] px-4 text-[13px] font-semibold text-[var(--cd-text)] hover:bg-[var(--cd-hover)]"
-              >
-                Decline
-              </button>
-            </>
-          )}
-          <button
-            type="button"
-            onClick={() => setExpanded((v) => !v)}
-            className="inline-flex h-9 items-center rounded-lg border border-[var(--cd-border)] px-3 text-[12.5px] font-medium text-[var(--cd-muted)] hover:bg-[var(--cd-hover)] hover:text-[var(--cd-text)]"
-          >
-            {expanded ? 'Hide details' : 'Details'}
-          </button>
-        </div>
-      </div>
-
-      <div className="text-[13.5px] font-medium text-[var(--cd-text)]">{apr.explanation}</div>
-      <div className="flex flex-wrap items-center gap-3 text-[12px] text-[var(--cd-muted)]">
-        <span>{formatApprovalPreview(apr.action_preview)}</span>
-        {apr.predicted_impact ? <span>· Impact: {apr.predicted_impact}</span> : null}
-      </div>
-
+        </td>
+        <td className="px-4 py-2.5">
+          <div className="font-medium text-[var(--cd-text)]">{apr.explanation}</div>
+          <div className="text-[11.5px] text-[var(--cd-muted)]">{formatApprovalPreview(apr.action_preview)}</div>
+        </td>
+        <td className="px-4 py-2.5 font-mono text-[12px] text-[var(--cd-muted)]">{apr.client_key}</td>
+        <td className="px-4 py-2.5 font-mono text-[12px] text-[var(--cd-text)]">
+          {apr.predicted_impact ?? apr.kind.replace(/_/g, ' ')}
+        </td>
+        <td className="px-4 py-2.5 text-right">
+          <div className="inline-flex items-center gap-1.5">
+            {isPending && (
+              <>
+                <button
+                  type="button"
+                  data-testid={`approve-btn-${apr.id}`}
+                  onClick={() => onDecide('approve')}
+                  className="inline-flex h-7 items-center whitespace-nowrap rounded-md bg-[var(--cd-cta-bg)] px-3 text-[12px] font-medium text-[var(--cd-cta-fg)] hover:opacity-90"
+                >
+                  Approve
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onDecide('decline')}
+                  className="inline-flex h-7 items-center whitespace-nowrap rounded-md border border-[var(--cd-border)] bg-[var(--cd-surface)] px-3 text-[12px] font-medium text-[var(--cd-text)] hover:bg-[var(--cd-hover)]"
+                >
+                  Decline
+                </button>
+              </>
+            )}
+            <button
+              type="button"
+              onClick={() => setExpanded((v) => !v)}
+              className="inline-flex h-7 items-center whitespace-nowrap rounded-md border border-[var(--cd-border)] bg-[var(--cd-surface)] px-3 text-[12px] font-medium text-[var(--cd-muted)] hover:bg-[var(--cd-hover)] hover:text-[var(--cd-text)]"
+            >
+              {expanded ? 'Hide' : 'Details'}
+            </button>
+          </div>
+        </td>
+      </tr>
       {expanded && (
-        <div className="rounded-lg border border-[var(--cd-border)] bg-[var(--cd-hover)] p-3 text-[12px] text-[var(--cd-muted)] space-y-1">
-          <div>Requested by: {apr.requested_by ?? 'agent'}</div>
-          {apr.decided_by && <div>Decided by: {apr.decided_by} ({apr.decided_at ?? ''})</div>}
-          <div className="font-mono break-all">Raw: {apr.action_preview}</div>
-          <div className="font-mono">Hash: {apr.action_hash}</div>
-        </div>
+        <tr className="border-b border-[var(--cd-border)] bg-[var(--cd-canvas)]">
+          <td colSpan={5} className="px-4 py-2.5 text-[12px] text-[var(--cd-muted)]">
+            Requested by: {apr.requested_by ?? 'agent'}
+            {apr.decided_by ? ` · Decided by: ${apr.decided_by} (${apr.decided_at ?? ''})` : ''}
+          </td>
+        </tr>
       )}
-    </div>
+    </>
   );
 }
 
 export function RebootApprovalsView() {
-  const data = useCommandStore((s) => s.rebootApprovals);
-  const decideRebootApproval = useCommandStore((s) => s.decideRebootApproval);
-  const [query, setQuery] = useState('');
-  const [statusFilter, setStatusFilter] = useState<string>('All');
-  const [clientFilter, setClientFilter] = useState<string>('All');
+  const approvalsPayload = useCommandStore((s) => s.rebootApprovals);
+  const approvals = approvalsPayload?.approvals ?? [];
+  const overview = useCommandStore((s) => s.rebootOverview);
+  const decideApproval = useCommandStore((s) => s.decideRebootApproval);
+  const [statusFilter, setStatusFilter] = useState<(typeof STATUS_FILTERS)[number]>('All');
+  const [page, setPage] = useState(1);
 
-  const clients = useMemo(() => {
-    const keys = new Set((data?.approvals ?? []).map((a) => a.client_key).filter(Boolean));
-    return ['All', ...Array.from(keys).sort()];
-  }, [data]);
+  const counts = useMemo(() => {
+    const out: Record<string, number> = {
+      All: approvals.length,
+      'Needs Kendall': 0,
+      Applied: 0,
+      Declined: 0,
+      Stale: 0,
+    };
+    for (const a of approvals) {
+      out[a.ui_state] = (out[a.ui_state] ?? 0) + 1;
+    }
+    return out;
+  }, [approvals]);
 
-  const filteredApprovals = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return (data?.approvals ?? []).filter((apr) => {
-      if (statusFilter !== 'All' && apr.ui_state !== statusFilter) return false;
-      if (clientFilter !== 'All' && apr.client_key !== clientFilter) return false;
-      if (!q) return true;
-      return (
-        apr.explanation.toLowerCase().includes(q) ||
-        apr.kind.toLowerCase().includes(q) ||
-        apr.client_key.toLowerCase().includes(q) ||
-        apr.action_preview.toLowerCase().includes(q)
-      );
-    });
-  }, [data, query, statusFilter, clientFilter]);
+  const filtered = useMemo(
+    () => (statusFilter === 'All' ? approvals : approvals.filter((a) => a.ui_state === statusFilter)),
+    [approvals, statusFilter],
+  );
 
-  if (!data) {
+  if (!overview && approvals.length === 0) {
     return <LoadingState labelKey="approvals" variant="page" size="md" className="flex-1" />;
   }
 
   return (
-    <div className="flex-1 overflow-y-auto p-4 pb-20 md:p-6 space-y-5" data-testid="reboot-approvals-view">
+    <div className="flex h-full flex-col gap-4 overflow-hidden p-4 md:p-6" data-testid="reboot-approvals-view">
       <SectionHeader
-        title="Approvals & Agent Runs"
-        subtitle="Filterable queue of proposals awaiting your decision."
-        right={<ModePill mode={data.mode} />}
+        title="Approvals"
+        subtitle="Owner-gated proposals · 1-tap approval queue for Reboot Ops."
+        right={<ModePill mode={overview?.mode ?? 'live'} />}
       />
 
-      <div
-        data-testid="approvals-filter-bar"
-        className="flex flex-wrap items-center gap-2 rounded-xl border border-[var(--cd-border)] bg-[var(--cd-surface)] p-3"
-      >
-        <input
-          type="search"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search proposals, campaigns, keywords..."
-          className="h-9 min-w-[210px] flex-1 rounded-lg border border-[var(--cd-border)] bg-[var(--cd-bg)] px-3 text-[13px] text-[var(--cd-text)] placeholder:text-[var(--cd-muted)]"
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <KpiCard
+          icon={CheckCircle2}
+          iconTone="bg-[var(--cd-indigo-bg)] text-[var(--cd-accent)]"
+          badge="Total"
+          badgeTone="info"
+          label="Total Requests"
+          value={String(counts.All)}
+          sub="All tracked proposals"
         />
-        <select
-          value={clientFilter}
-          onChange={(e) => setClientFilter(e.target.value)}
-          className="h-9 rounded-lg border border-[var(--cd-border)] bg-[var(--cd-bg)] px-3 text-[13px] text-[var(--cd-text)]"
-        >
-          {clients.map((c) => (
-            <option key={c} value={c}>
-              {c === 'All' ? 'All clients' : c}
-            </option>
-          ))}
-        </select>
-        <div className="flex flex-wrap items-center gap-1.5">
+        <KpiCard
+          icon={Clock}
+          iconTone="bg-[var(--cd-amber-bg)] text-[var(--cd-amber-fg)]"
+          badge="Needs Kendall"
+          badgeTone="warning"
+          label="Waiting"
+          value={String(counts['Needs Kendall'])}
+          sub="1-tap owner sign-off"
+        />
+        <KpiCard
+          icon={ShieldAlert}
+          iconTone="bg-[var(--cd-emerald-bg)] text-[var(--cd-emerald-fg)]"
+          badge="Applied"
+          badgeTone="success"
+          label="Approved"
+          value={String(counts.Applied)}
+          sub="Executed in Google Ads"
+        />
+        <KpiCard
+          icon={XCircle}
+          iconTone="bg-[var(--cd-red-bg)] text-[var(--cd-red-fg)]"
+          badge="Blocked"
+          badgeTone="error"
+          label="Declined"
+          value={String(counts.Declined)}
+          sub="Held by owner"
+        />
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap gap-1.5">
           {STATUS_FILTERS.map((st) => (
             <button
               key={st}
               type="button"
               onClick={() => setStatusFilter(st)}
-              className={`h-9 rounded-lg px-3.5 text-[13px] font-medium transition-colors ${
+              className={`h-8 rounded-lg px-3 text-[12px] font-medium transition-colors ${
                 statusFilter === st
-                  ? 'bg-[var(--cd-text)] text-[var(--cd-surface)]'
-                  : 'border border-[var(--cd-border)] text-[var(--cd-muted)] hover:bg-[var(--cd-hover)]'
+                  ? 'bg-[var(--cd-cta-bg)] text-[var(--cd-cta-fg)]'
+                  : 'border border-[var(--cd-border)] bg-[var(--cd-surface)] text-[var(--cd-muted)] hover:bg-[var(--cd-hover)]'
               }`}
             >
-              {st}
+              {st} ({counts[st] ?? 0})
             </button>
           ))}
         </div>
-      </div>
-
-      <div className="space-y-3">
-        {filteredApprovals.map((apr) => (
-          <ApprovalCard
-            key={apr.id}
-            apr={apr}
-            onDecide={(verdict) =>
-              void decideRebootApproval(
-                apr.id,
-                apr.action_hash,
-                verdict,
-                verdict === 'decline' ? 'Declined in CommandDesk' : undefined,
-              )
-            }
-          />
-        ))}
-        {filteredApprovals.length === 0 && (
-          <div className="rounded-xl border border-[var(--cd-border)] bg-[var(--cd-surface)] p-6 text-center text-[13px] text-[var(--cd-muted)]">
-            No approvals match this filter.
-          </div>
+        {counts['Needs Kendall'] > 0 && (
+          <button
+            type="button"
+            onClick={() => setStatusFilter('Needs Kendall')}
+            className="inline-flex h-8 items-center rounded-lg bg-[var(--cd-cta-bg)] px-3.5 text-[12px] font-medium text-[var(--cd-cta-fg)] hover:opacity-90"
+          >
+            Review {counts['Needs Kendall']} Waiting
+          </button>
         )}
       </div>
 
-      <div className="rounded-xl border border-[var(--cd-border)] bg-[var(--cd-surface)] p-4">
-        <h2 className="text-[13.5px] font-semibold text-[var(--cd-text)]">Recent Agent Runs</h2>
-        <div className="mt-3 divide-y divide-[var(--cd-border)]">
-          {data.agent_runs.map((run) => (
-            <div key={run.id} className="flex h-11 items-center justify-between gap-3 text-[12.5px]">
-              <div className="flex items-center gap-2 truncate">
-                <span className="font-mono font-medium text-[var(--cd-text)]">{run.agent_key}</span>
-                <span className="text-[var(--cd-muted)]">{run.client_key ?? 'all'}</span>
-                <span className="truncate text-[var(--cd-muted)]">{run.summary}</span>
-              </div>
-              <span className="rounded-md bg-[var(--cd-emerald-bg)] px-2 py-0.5 text-[11px] font-semibold text-[var(--cd-emerald-fg)]">
-                {run.status}
-              </span>
-            </div>
-          ))}
-        </div>
+      <div className="flex min-h-0 flex-1 flex-col justify-between overflow-hidden rounded-xl border border-[var(--cd-border)] bg-[var(--cd-surface)] shadow-[var(--cd-shadow-card)]">
+        <table className="w-full text-left text-[12.5px]">
+          <thead>
+            <tr className="border-b border-[var(--cd-border)] bg-[var(--cd-sidebar)] text-[11px] font-semibold uppercase tracking-wider text-[var(--cd-muted)]">
+              <th className="px-4 py-2.5">Status</th>
+              <th className="px-4 py-2.5">Request</th>
+              <th className="px-4 py-2.5">Client</th>
+              <th className="px-4 py-2.5">Impact</th>
+              <th className="px-4 py-2.5 text-right">Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            {filtered.slice((page - 1) * 6, page * 6).map((apr) => (
+              <ApprovalRow
+                key={apr.id}
+                apr={{ ...apr, client_key: formatClientName(apr.client_key, apr.client_key) }}
+                onDecide={(verdict) => void decideApproval(apr.id, apr.action_hash, verdict)}
+              />
+            ))}
+          </tbody>
+        </table>
+        {filtered.length === 0 && (
+          <div className="p-8 text-center text-[13px] text-[var(--cd-muted)]">
+            No approvals in &ldquo;{statusFilter}&rdquo;.
+          </div>
+        )}
+        <PaginationBar page={page} pageSize={6} total={filtered.length} onPageChange={setPage} />
       </div>
     </div>
   );
