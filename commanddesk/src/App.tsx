@@ -312,7 +312,7 @@ export function App() {
       )}
       <ResponsiveSidebar mobileNavOpen={mobileNavOpen} onClose={() => setMobileNavOpen(false)} />
       {activeWorkspaceSlug === 'reboot-ops' ? (
-        <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+        <div className="flex min-w-0 flex-1 flex-col overflow-hidden pb-14">
           {renderRebootTab(rebootTab)}
         </div>
       ) : (

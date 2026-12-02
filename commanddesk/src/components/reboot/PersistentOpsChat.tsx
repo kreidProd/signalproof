@@ -174,7 +174,7 @@ export function PersistentOpsChat() {
         type="button"
         data-testid="persistent-ops-chat-btn"
         onClick={() => setOpen((v) => !v)}
-        className="fixed bottom-5 right-6 z-40 inline-flex h-10 items-center gap-2 rounded-full bg-[var(--cd-accent)] px-4 text-[13px] font-semibold text-white shadow-lg hover:opacity-95"
+        className="fixed bottom-3 right-6 z-40 inline-flex h-10 items-center gap-2 rounded-full bg-[var(--cd-accent)] px-4 text-[13px] font-semibold text-white shadow-lg hover:opacity-95"
       >
         <Zap className="h-4 w-4" strokeWidth={1.75} />
         Otto
