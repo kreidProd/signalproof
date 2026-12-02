@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { LoadingState } from '@/components/ui';
 import type {
   IntelHypothesis,
   IntelLesson,
@@ -294,11 +295,7 @@ export function RebootIntelView() {
   );
 
   if (!intel || !filtered) {
-    return (
-      <div className="flex flex-1 items-center justify-center text-[13px] text-[var(--cd-muted)]">
-        Loading Intel & Research...
-      </div>
-    );
+    return <LoadingState labelKey="intel" variant="page" size="md" className="flex-1" />;
   }
 
   const activeRules = intel.notification_rules.filter((r) => r.enabled).length;

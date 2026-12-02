@@ -1,6 +1,9 @@
+import { t } from '@/config/labels';
 import { useCommandStore } from '../../store/useCommandStore';
+import { LoadingState } from '@/components/ui';
 import { HealthPill, KpiCard, ModePill, SectionHeader } from './RebootPrimitives';
 import { summarizeClientSop } from './sopCoupling';
+import { VpsJobsPanel } from './VpsJobsPanel';
 
 function CooDeliveryMatrix() {
   const overview = useCommandStore((s) => s.rebootOverview);
@@ -100,15 +103,53 @@ function CooDeliveryMatrix() {
   );
 }
 
+function RebootProjectTasksCard() {
+  const projects = useCommandStore((s) => s.projects);
+  const issues = useCommandStore((s) => s.issues);
+  const rebootProjects = projects.filter((p) => p.workspace_id === 'ws-reboot');
+  const rebootIds = new Set(rebootProjects.map((p) => p.id));
+  const rebootIssues = issues.filter((i) => rebootIds.has(i.project_id));
+
+  if (rebootProjects.length === 0 && rebootIssues.length === 0) return null;
+
+  return (
+    <div
+      data-testid="reboot-project-tasks-card"
+      className="rounded-xl border border-[var(--cd-border)] bg-[var(--cd-surface)] p-4"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 className="text-[13.5px] font-semibold text-[var(--cd-text)]">
+            {t.cooTasks.titlePrefix} ({rebootProjects.map((p) => p.name).join(', ')})
+          </h2>
+          <p className="text-[11.5px] text-[var(--cd-muted)]">
+            {t.cooTasks.sub}
+          </p>
+        </div>
+        <span className="font-mono text-[11px] text-[var(--cd-muted)]">{rebootIssues.length} task(s)</span>
+      </div>
+      <div className="mt-3 divide-y divide-[var(--cd-border)]">
+        {rebootIssues.map((item) => (
+          <div key={item.id} className="flex min-h-[40px] items-center justify-between gap-3 py-1.5 text-[12.5px]">
+            <div className="min-w-0">
+              <span className="mr-2 font-mono text-[11px] text-[var(--cd-muted)]">{item.identifier}</span>
+              <span className="text-[var(--cd-text)]">{item.title}</span>
+            </div>
+            <span className="shrink-0 rounded bg-[var(--cd-hover)] px-2 py-0.5 text-[11px] font-medium text-[var(--cd-muted)]">
+              {item.state}
+            </span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export function RebootCooDesk() {
   const coo = useCommandStore((s) => s.rebootCoo);
 
   if (!coo) {
-    return (
-      <div className="flex flex-1 items-center justify-center text-[13px] text-[var(--cd-muted)]">
-        Loading COO Desk...
-      </div>
-    );
+    return <LoadingState labelKey="cooDesk" variant="page" size="md" className="flex-1" />;
   }
 
   return (
@@ -135,6 +176,10 @@ export function RebootCooDesk() {
       </div>
 
       <CooDeliveryMatrix />
+
+      <RebootProjectTasksCard />
+
+      <VpsJobsPanel />
 
       <div className="grid gap-4 lg:grid-cols-2">
         <div className="rounded-xl border border-[var(--cd-border)] bg-[var(--cd-surface)] p-4">

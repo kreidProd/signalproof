@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { LoadingState } from '@/components/ui';
 import { useCommandStore } from '../../store/useCommandStore';
 import type { RebootApprovalItem } from '../../types/domain';
 import { ModePill, SectionHeader } from './RebootPrimitives';
@@ -133,11 +134,7 @@ export function RebootApprovalsView() {
   }, [data, query, statusFilter, clientFilter]);
 
   if (!data) {
-    return (
-      <div className="flex flex-1 items-center justify-center text-[13px] text-[var(--cd-muted)]">
-        Loading approvals & runs...
-      </div>
-    );
+    return <LoadingState labelKey="approvals" variant="page" size="md" className="flex-1" />;
   }
 
   return (

@@ -51,6 +51,9 @@ function readInitialWorkspace(): WorkspaceSlug {
   } catch {
     // Ignore storage errors.
   }
+  if (typeof window !== 'undefined' && window.location.hostname === 'ops.rebootmedia.us') {
+    return 'reboot-ops';
+  }
   return 'signalproof';
 }
 

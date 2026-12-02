@@ -15,6 +15,7 @@ import os
 import subprocess
 import sys
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 from typing import Any
@@ -39,7 +40,13 @@ def load_env_vars() -> dict[str, str]:
     return vars_map
 
 
-def fallback_payload(client_key: str, customer_id: str | None, ga4_id: str | None, clarity_id: str | None) -> dict[str, Any]:
+def fallback_payload(
+    client_key: str,
+    customer_id: str | None,
+    ga4_id: str | None,
+    clarity_id: str | None,
+    bing_site: str | None = None,
+) -> dict[str, Any]:
     return {
         "client_key": client_key,
         "mode": "fallback",
@@ -135,6 +142,14 @@ def fallback_payload(client_key: str, customer_id: str | None, ga4_id: str | Non
             "rage_click_pct": 0.4,
             "quickback_pct": 8.3,
             "scroll_depth_pct": 68.5,
+        },
+        "bing": {
+            "connected": bool(bing_site),
+            "site_url": bing_site or "https://ssroofingandconstruction.net/",
+            "status_note": "Connected (fallback metrics)" if bing_site else "Bing site URL not configured on client",
+            "clicks_7d": 42,
+            "impressions_7d": 1180,
+            "indexed_pages": 7,
         },
     }
 
@@ -275,21 +290,55 @@ def fetch_clarity_live(client_key: str, clarity_id: str | None, env_vars: dict[s
         return {"connected": False, "project_id": clarity_id, "status_note": f"Clarity unreachable: {str(exc)[:80]}", "sessions_3d": None, "dead_click_pct": None, "rage_click_pct": None, "quickback_pct": None, "scroll_depth_pct": None}
 
 
+def fetch_bing_live(bing_site: str | None, env_vars: dict[str, str]) -> dict[str, Any]:
+    api_key = env_vars.get("BING_WEBMASTER_API_KEY", "").strip()
+    site_url = (bing_site or env_vars.get("BING_SITE_URL", "")).strip() or None
+    if not api_key:
+        return {"connected": False, "site_url": site_url, "status_note": "BING_WEBMASTER_API_KEY not configured", "clicks_7d": None, "impressions_7d": None, "indexed_pages": None}
+    if not site_url:
+        return {"connected": False, "site_url": None, "status_note": "Bing site URL not configured on client", "clicks_7d": None, "impressions_7d": None, "indexed_pages": None}
+
+    query = urllib.parse.urlencode({"siteUrl": site_url, "apikey": api_key})
+    url = f"https://ssl.bing.com/webmaster/api.svc/json/GetRankAndTrafficStats?{query}"
+    req = urllib.request.Request(url, headers={"Accept": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=6) as resp:
+            raw = json.loads(resp.read().decode("utf-8"))
+        rows = (raw or {}).get("d") or []
+        recent = rows[-7:] if isinstance(rows, list) else []
+        clicks = sum(int(r.get("Clicks") or 0) for r in recent)
+        imps = sum(int(r.get("Impressions") or 0) for r in recent)
+        return {
+            "connected": True,
+            "site_url": site_url,
+            "status_note": "Connected to Bing Webmaster Tools (7d)",
+            "clicks_7d": clicks,
+            "impressions_7d": imps,
+            "indexed_pages": len(recent),
+        }
+    except urllib.error.HTTPError as err:
+        return {"connected": False, "site_url": site_url, "status_note": f"Bing API HTTP {err.code}", "clicks_7d": None, "impressions_7d": None, "indexed_pages": None}
+    except Exception as exc:
+        return {"connected": False, "site_url": site_url, "status_note": f"Bing unreachable: {str(exc)[:80]}", "clicks_7d": None, "impressions_7d": None, "indexed_pages": None}
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Reboot Client Profile Connectors")
     parser.add_argument("--client", required=True)
     parser.add_argument("--customer-id", default="")
     parser.add_argument("--ga4-id", default="")
     parser.add_argument("--clarity-id", default="")
+    parser.add_argument("--bing-site", default="")
     parser.add_argument("--mode", default="fallback", choices=["live", "fallback"])
     args = parser.parse_args(argv)
 
     cid = args.customer_id.strip() or None
     ga4 = args.ga4_id.strip() or None
     clarity = args.clarity_id.strip() or None
+    bing_site = args.bing_site.strip() or None
 
     if args.mode == "fallback":
-        print(json.dumps(fallback_payload(args.client, cid, ga4, clarity)))
+        print(json.dumps(fallback_payload(args.client, cid, ga4, clarity, bing_site)))
         return 0
 
     env_vars = load_env_vars()
@@ -299,6 +348,7 @@ def main(argv: list[str] | None = None) -> int:
         "ads_detail": fetch_google_ads_live(cid),
         "ga4": fetch_ga4_status(ga4, env_vars),
         "clarity": fetch_clarity_live(args.client, clarity, env_vars),
+        "bing": fetch_bing_live(bing_site, env_vars),
     }
     print(json.dumps(out))
     return 0

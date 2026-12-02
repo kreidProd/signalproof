@@ -3,6 +3,7 @@ import { Check, ExternalLink, Play, RefreshCw, Save, Square } from 'lucide-react
 import { api } from '../../lib/api';
 import { useCommandStore } from '../../store/useCommandStore';
 import type {
+  BqDiagnosticsPayload,
   MlKeywordProjectionsPayload,
   MlReportSummary,
   MlRunState,
@@ -10,6 +11,8 @@ import type {
   MlStatusPayload,
   MlWeights,
 } from '../../types/domain';
+import { BigQueryDiagnosticsCard } from './BigQueryDiagnosticsCard';
+import { LoadingState } from '@/components/ui';
 import { KpiCard, ModePill, MonteCarloBar, SectionHeader, formatUsd } from './RebootPrimitives';
 import { clampWeight, computeTrainingReadinessPct, weightsEqual } from './mlHelpers';
 
@@ -812,6 +815,7 @@ export function RebootMlOptimizerView() {
   const [simPayload, setSimPayload] = useState<MlSimulationPayload | null>(null);
   const [simRunning, setSimRunning] = useState(false);
   const [kwPayload, setKwPayload] = useState<MlKeywordProjectionsPayload | null>(null);
+  const [bqPayload, setBqPayload] = useState<BqDiagnosticsPayload | null>(null);
 
   const runSim = useCallback(
     async (orgId: string, scKey: string, w: MlWeights) => {
@@ -834,6 +838,7 @@ export function RebootMlOptimizerView() {
       setPayload(next);
       setDraftWeights((prev) => (prev ? prev : next.weights));
       void api.fetchRebootMlKeywords(next.selected_org_id).then(setKwPayload).catch(() => {});
+      void api.fetchRebootMlBigQuery().then(setBqPayload).catch(() => {});
       setSimPayload((prev) => {
         if (!prev) {
           void runSim(next.selected_org_id, 'baseline', next.weights);
@@ -857,7 +862,7 @@ export function RebootMlOptimizerView() {
   }, [payload?.run_state.status, payload?.selected_org_id, load]);
 
   if (!payload || !draftWeights) {
-    return <div className="p-6 text-[13px] text-[var(--cd-muted)]">Loading ML Optimizer...</div>;
+    return <LoadingState labelKey="mlOptimizer" variant="page" size="md" />;
   }
 
   const latest = payload.reports[0];
@@ -955,6 +960,11 @@ export function RebootMlOptimizerView() {
       />
 
       <MlKeywordProjectionsPanel data={kwPayload} />
+
+      <BigQueryDiagnosticsCard
+        data={bqPayload}
+        onRefresh={() => void api.fetchRebootMlBigQuery().then(setBqPayload).catch(() => {})}
+      />
 
       <MlHistoryTable reports={payload.reports} />
     </div>

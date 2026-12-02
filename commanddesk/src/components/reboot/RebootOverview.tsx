@@ -1,6 +1,7 @@
 import { RefreshCw } from 'lucide-react';
 import { useState } from 'react';
 import { useCommandStore } from '../../store/useCommandStore';
+import { LoadingState } from '@/components/ui';
 import { ProgressRing } from '../IssueStatusIcon';
 import {
   formatCount,
@@ -43,11 +44,7 @@ export function RebootOverview() {
   const [filterMode, setFilterMode] = useState<PacingFilter>('all');
 
   if (!overview) {
-    return (
-      <div className="flex flex-1 items-center justify-center text-[13px] text-[var(--cd-muted)]">
-        Loading Reboot Ops overview...
-      </div>
-    );
+    return <LoadingState labelKey="rebootOverview" variant="page" size="md" className="flex-1" />;
   }
 
   const behindCount = overview.clients.filter((c) => c.health === 'Behind' || c.health === 'At risk').length;

@@ -2,6 +2,7 @@ import { Menu, X } from 'lucide-react';
 import { useEffect, useMemo } from 'react';
 import { AgentCommandCenter } from './components/AgentCommandCenter';
 import { CloudAuthGate } from './components/CloudAuthGate';
+import { LoadingState } from '@/components/ui';
 import { CommandPalette } from './components/CommandPalette';
 import { GroupedListView } from './components/GroupedListView';
 import { IssueDrawer } from './components/IssueDrawer';
@@ -168,6 +169,7 @@ function ResponsiveSidebar({
 }
 
 export function App() {
+  const projects = useCommandStore((s) => s.projects);
   const issues = useCommandStore((s) => s.issues);
   const labels = useCommandStore((s) => s.labels);
   const milestones = useCommandStore((s) => s.milestones);
@@ -219,9 +221,14 @@ export function App() {
     return () => window.clearTimeout(timer);
   }, [toastMessage, showToast]);
 
+  const signalProofIssues = useMemo(() => {
+    const rebootIds = new Set(projects.filter((p) => p.workspace_id === 'ws-reboot').map((p) => p.id));
+    return issues.filter((i) => !rebootIds.has(i.project_id));
+  }, [issues, projects]);
+
   const filteredIssues = useMemo(
-    () => filterIssues(issues, activeNav, filterQuery, labels),
-    [issues, activeNav, filterQuery, labels],
+    () => filterIssues(signalProofIssues, activeNav, filterQuery, labels),
+    [signalProofIssues, activeNav, filterQuery, labels],
   );
 
   const groupedIssues = useMemo(
@@ -264,11 +271,7 @@ export function App() {
 
   function renderMainContent() {
     if (loading && issues.length === 0) {
-      return (
-        <div className="flex flex-1 items-center justify-center text-[13px] text-[var(--cd-muted)]">
-          Loading workspace...
-        </div>
-      );
+      return <LoadingState labelKey="workspace" variant="page" size="lg" className="flex-1" />;
     }
     if (errorMessage && issues.length === 0) {
       return (

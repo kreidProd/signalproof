@@ -1162,6 +1162,165 @@ pub async fn get_keyword_projections(org_id: &str) -> MlKeywordProjectionsPayloa
     }
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BqImpressionShareRow {
+    pub customer_id: String,
+    pub campaign_id: String,
+    pub campaign_name: String,
+    pub campaign_status: String,
+    pub spend_usd: f64,
+    pub avg_search_is: Option<f64>,
+    pub avg_lost_is_budget: Option<f64>,
+    pub avg_lost_is_rank: Option<f64>,
+    pub avg_search_top_is: Option<f64>,
+    pub avg_search_abs_top_is: Option<f64>,
+    pub scaling_diagnosis: String,
+    pub synced_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BqZipEquityRow {
+    pub customer_id: String,
+    pub campaign_id: String,
+    pub geo_target_resource: String,
+    pub location_type: String,
+    pub impressions: i64,
+    pub clicks: i64,
+    pub spend_usd: f64,
+    pub conversions: f64,
+    pub avg_zip_home_value_usd: Option<f64>,
+    pub avg_zip_home_upper_quartile_usd: Option<f64>,
+    pub avg_zip_mortgaged_units: Option<f64>,
+    pub synced_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BqPaidOrganicRow {
+    pub query_norm: String,
+    pub paid_clicks: i64,
+    pub paid_spend_usd: f64,
+    pub paid_conversions: f64,
+    pub organic_clicks: i64,
+    pub organic_impressions: i64,
+    pub avg_organic_pos: Option<f64>,
+    pub cross_channel_action: String,
+    pub synced_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BqDiagnosticsPayload {
+    pub impression_share: Vec<BqImpressionShareRow>,
+    pub zip_equity: Vec<BqZipEquityRow>,
+    pub paid_organic: Vec<BqPaidOrganicRow>,
+    pub last_synced_at: Option<String>,
+}
+
+fn j_str(v: &Value, key: &str) -> String {
+    v.get(key).and_then(Value::as_str).unwrap_or("").to_string()
+}
+
+fn j_f64(v: &Value, key: &str) -> f64 {
+    v.get(key)
+        .and_then(|x| x.as_f64().or_else(|| x.as_str().and_then(|s| s.parse().ok())))
+        .unwrap_or(0.0)
+}
+
+fn j_opt_f64(v: &Value, key: &str) -> Option<f64> {
+    v.get(key)
+        .and_then(|x| x.as_f64().or_else(|| x.as_str().and_then(|s| s.parse().ok())))
+}
+
+fn j_i64(v: &Value, key: &str) -> i64 {
+    v.get(key)
+        .and_then(|x| x.as_i64().or_else(|| x.as_str().and_then(|s| s.parse().ok())))
+        .unwrap_or(0)
+}
+
+fn map_bq_is_row(r: &Value) -> BqImpressionShareRow {
+    BqImpressionShareRow {
+        customer_id: j_str(r, "customer_id"),
+        campaign_id: j_str(r, "campaign_id"),
+        campaign_name: j_str(r, "campaign_name"),
+        campaign_status: j_str(r, "campaign_status"),
+        spend_usd: j_f64(r, "spend_usd"),
+        avg_search_is: j_opt_f64(r, "avg_search_is"),
+        avg_lost_is_budget: j_opt_f64(r, "avg_lost_is_budget"),
+        avg_lost_is_rank: j_opt_f64(r, "avg_lost_is_rank"),
+        avg_search_top_is: j_opt_f64(r, "avg_search_top_is"),
+        avg_search_abs_top_is: j_opt_f64(r, "avg_search_abs_top_is"),
+        scaling_diagnosis: j_str(r, "scaling_diagnosis"),
+        synced_at: j_str(r, "synced_at"),
+    }
+}
+
+fn map_bq_zip_row(r: &Value) -> BqZipEquityRow {
+    BqZipEquityRow {
+        customer_id: j_str(r, "customer_id"),
+        campaign_id: j_str(r, "campaign_id"),
+        geo_target_resource: j_str(r, "geo_target_resource"),
+        location_type: j_str(r, "location_type"),
+        impressions: j_i64(r, "impressions"),
+        clicks: j_i64(r, "clicks"),
+        spend_usd: j_f64(r, "spend_usd"),
+        conversions: j_f64(r, "conversions"),
+        avg_zip_home_value_usd: j_opt_f64(r, "avg_zip_home_value_usd"),
+        avg_zip_home_upper_quartile_usd: j_opt_f64(r, "avg_zip_home_upper_quartile_usd"),
+        avg_zip_mortgaged_units: j_opt_f64(r, "avg_zip_mortgaged_units"),
+        synced_at: j_str(r, "synced_at"),
+    }
+}
+
+fn map_bq_gap_row(r: &Value) -> BqPaidOrganicRow {
+    BqPaidOrganicRow {
+        query_norm: j_str(r, "query_norm"),
+        paid_clicks: j_i64(r, "paid_clicks"),
+        paid_spend_usd: j_f64(r, "paid_spend_usd"),
+        paid_conversions: j_f64(r, "paid_conversions"),
+        organic_clicks: j_i64(r, "organic_clicks"),
+        organic_impressions: j_i64(r, "organic_impressions"),
+        avg_organic_pos: j_opt_f64(r, "avg_organic_pos"),
+        cross_channel_action: j_str(r, "cross_channel_action"),
+        synced_at: j_str(r, "synced_at"),
+    }
+}
+
+pub async fn get_bq_diagnostics() -> BqDiagnosticsPayload {
+    let Some(cfg) = load_supabase_config() else {
+        return BqDiagnosticsPayload {
+            impression_share: Vec::new(),
+            zip_equity: Vec::new(),
+            paid_organic: Vec::new(),
+            last_synced_at: None,
+        };
+    };
+    let is_q = "bq_impression_share_diagnostics?order=spend_usd.desc&limit=50";
+    let zip_q = "bq_zip_equity_priors?order=spend_usd.desc,impressions.desc&limit=50";
+    let gap_q = "bq_paid_organic_gap?order=paid_spend_usd.desc,organic_impressions.desc&limit=50";
+    let (is_raw, zip_raw, gap_raw) = tokio::join!(
+        pg_get_ops(&cfg.ops_url, &cfg.ops_key, is_q),
+        pg_get_ops(&cfg.ops_url, &cfg.ops_key, zip_q),
+        pg_get_ops(&cfg.ops_url, &cfg.ops_key, gap_q),
+    );
+    let impression_share: Vec<BqImpressionShareRow> =
+        is_raw.unwrap_or_default().iter().map(map_bq_is_row).collect();
+    let zip_equity: Vec<BqZipEquityRow> =
+        zip_raw.unwrap_or_default().iter().map(map_bq_zip_row).collect();
+    let paid_organic: Vec<BqPaidOrganicRow> =
+        gap_raw.unwrap_or_default().iter().map(map_bq_gap_row).collect();
+    let last_synced_at = impression_share
+        .first()
+        .map(|r| r.synced_at.clone())
+        .or_else(|| zip_equity.first().map(|r| r.synced_at.clone()))
+        .or_else(|| paid_organic.first().map(|r| r.synced_at.clone()));
+
+    BqDiagnosticsPayload {
+        impression_share,
+        zip_equity,
+        paid_organic,
+        last_synced_at,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

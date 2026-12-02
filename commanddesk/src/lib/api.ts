@@ -11,6 +11,7 @@ import type {
   Milestone,
   MilestoneStatus,
   MlKeywordProjectionsPayload,
+  BqDiagnosticsPayload,
   MlRunState,
   MlSimulationPayload,
   MlStatusPayload,
@@ -26,6 +27,9 @@ import type {
   SopGateItem,
   TelemetryPayload,
   TriageResult,
+  VpsJobsPayload,
+  VpsLogsPayload,
+  VpsTriggerResult,
 } from '../types/domain';
 
 export interface CreateIssueInput {
@@ -356,6 +360,26 @@ export const api = {
 
   fetchRebootMlKeywords(orgId: string): Promise<MlKeywordProjectionsPayload> {
     return httpRequest(`/api/reboot/ml/keywords?org_id=${encodeURIComponent(orgId)}`);
+  },
+
+  fetchRebootMlBigQuery(): Promise<BqDiagnosticsPayload> {
+    return httpRequest('/api/reboot/ml/bigquery');
+  },
+
+  fetchRebootVpsJobs(): Promise<VpsJobsPayload> {
+    return httpRequest('/api/reboot/vps/jobs');
+  },
+
+  triggerRebootVpsJob(unit: string): Promise<VpsTriggerResult> {
+    return httpRequest(`/api/reboot/vps/jobs/${encodeURIComponent(unit)}/trigger`, {
+      method: 'POST',
+    });
+  },
+
+  fetchRebootVpsJobLogs(unit: string, lines = 40): Promise<VpsLogsPayload> {
+    return httpRequest(
+      `/api/reboot/vps/jobs/${encodeURIComponent(unit)}/logs?lines=${encodeURIComponent(String(lines))}`,
+    );
   },
 };
 

@@ -417,7 +417,7 @@ export function Sidebar() {
         <RebootNavList activeTab={rebootTab} pendingCount={pendingApprovals} onSelect={setRebootTab} />
       ) : (
         <SignalProofSidebarBody
-          projects={projects}
+          projects={projects.filter((p) => p.workspace_id !== 'ws-reboot')}
           milestones={milestones}
           activeNav={activeNav}
           needsInputCount={needsInputCount}

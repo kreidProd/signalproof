@@ -554,6 +554,15 @@ export interface ClarityPayload {
   scroll_depth_pct: number | null;
 }
 
+export interface BingPayload {
+  connected: boolean;
+  site_url: string | null;
+  status_note: string;
+  clicks_7d: number | null;
+  impressions_7d: number | null;
+  indexed_pages: number | null;
+}
+
 export interface ClientActionItem {
   id: string;
   lane: string;
@@ -584,6 +593,7 @@ export interface ClientProfilePayload {
   ads_detail: AdsDetailPayload;
   ga4: Ga4Payload;
   clarity: ClarityPayload;
+  bing: BingPayload;
   chat_history: ClientChatMessage[];
 }
 
@@ -725,4 +735,81 @@ export interface MlKeywordProjectionsPayload {
   wasting_count: number;
   keywords: KeywordProjectionRow[];
   channels: ChannelTotalityRow[];
+}
+
+export interface BqImpressionShareRow {
+  customer_id: string;
+  campaign_id: string;
+  campaign_name: string;
+  campaign_status: string;
+  spend_usd: number;
+  avg_search_is: number | null;
+  avg_lost_is_budget: number | null;
+  avg_lost_is_rank: number | null;
+  avg_search_top_is: number | null;
+  avg_search_abs_top_is: number | null;
+  scaling_diagnosis: string;
+  synced_at: string;
+}
+
+export interface BqZipEquityRow {
+  customer_id: string;
+  campaign_id: string;
+  geo_target_resource: string;
+  location_type: string;
+  impressions: number;
+  clicks: number;
+  spend_usd: number;
+  conversions: number;
+  avg_zip_home_value_usd: number | null;
+  avg_zip_home_upper_quartile_usd: number | null;
+  avg_zip_mortgaged_units: number | null;
+  synced_at: string;
+}
+
+export interface BqPaidOrganicRow {
+  query_norm: string;
+  paid_clicks: number;
+  paid_spend_usd: number;
+  paid_conversions: number;
+  organic_clicks: number;
+  organic_impressions: number;
+  avg_organic_pos: number | null;
+  cross_channel_action: string;
+  synced_at: string;
+}
+
+export interface BqDiagnosticsPayload {
+  impression_share: BqImpressionShareRow[];
+  zip_equity: BqZipEquityRow[];
+  paid_organic: BqPaidOrganicRow[];
+  last_synced_at: string | null;
+}
+
+export interface VpsJobStatus {
+  unit: string;
+  service: string;
+  next_run: string;
+  last_run: string;
+  active_state: string;
+  sub_state: string;
+  result: string;
+}
+
+export interface VpsJobsPayload {
+  host: string;
+  available: boolean;
+  synced_at: string;
+  jobs: VpsJobStatus[];
+}
+
+export interface VpsTriggerResult {
+  unit: string;
+  ok: boolean;
+  message: string;
+}
+
+export interface VpsLogsPayload {
+  unit: string;
+  lines: string[];
 }
