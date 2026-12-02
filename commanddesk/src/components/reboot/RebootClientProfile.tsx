@@ -29,13 +29,6 @@ const SECTION_TABS: { id: ProfileSection; label: string }[] = [
 
 const CP_OFFSETS: Record<string, number> = { day_0: 0, day_14: 14, day_30: 30, day_60: 60, day_90: 90 };
 
-function addDaysIso(baseIso: string, days: number): string {
-  const d = new Date(`${baseIso}T00:00:00`);
-  if (Number.isNaN(d.getTime())) return '—';
-  d.setDate(d.getDate() + days);
-  return d.toISOString().slice(0, 10);
-}
-
 function ProfileKpiGrid({
   c,
 }: {
@@ -186,6 +179,13 @@ function ActionQueueTab({
   );
 }
 
+function formatShortDate(baseIso: string, days: number): string {
+  const d = new Date(`${baseIso}T00:00:00`);
+  if (Number.isNaN(d.getTime())) return '—';
+  d.setDate(d.getDate() + days);
+  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+}
+
 function CheckpointsTab({
   profile,
   launchDate,
@@ -198,44 +198,67 @@ function CheckpointsTab({
   onOpenTab: (tab: 'ads_sop' | 'seo_sop') => void;
 }) {
   const [selectedKey, setSelectedKey] = useState(profile.seo_checkpoints[0]?.checkpoint_key ?? 'day_0');
+  const computedCheckpoints = profile.seo_checkpoints.map((cp) => ({
+    ...cp,
+    target_date: formatShortDate(launchDate, CP_OFFSETS[cp.checkpoint_key] ?? 0),
+  }));
   const active =
-    profile.seo_checkpoints.find((c) => c.checkpoint_key === selectedKey) ?? profile.seo_checkpoints[0];
-  const targetDate = addDaysIso(launchDate, CP_OFFSETS[selectedKey] ?? 0);
+    computedCheckpoints.find((c) => c.checkpoint_key === selectedKey) ?? computedCheckpoints[0];
+  const metricEntries = active ? Object.entries(active.metrics ?? {}) : [];
 
   return (
-    <div className="space-y-4">
+    <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-hidden">
       <CheckpointStrip
-        checkpoints={profile.seo_checkpoints}
+        checkpoints={computedCheckpoints}
         selectedKey={selectedKey}
         onSelect={setSelectedKey}
         onCapture={onCapture}
       />
       {active && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--cd-border)] bg-[var(--cd-surface)] p-4">
-          <div>
-            <div className="text-[13.5px] font-semibold text-[var(--cd-text)]">
-              {active.checkpoint_key.replace('_', ' ').toUpperCase()} · Target {targetDate}
+        <div className="flex min-h-0 flex-1 flex-col justify-between overflow-hidden rounded-xl border border-[var(--cd-border)] bg-[var(--cd-surface)] p-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--cd-border)] pb-3">
+            <div>
+              <div className="text-[13.5px] font-semibold text-[var(--cd-text)]">
+                {active.label} · {active.target_date}
+              </div>
+              <div className="mt-0.5 text-[12px] text-[var(--cd-muted)]">
+                {active.captured
+                  ? `Captured ${active.measures_captured} of ${active.measures_total} measures`
+                  : 'Not captured yet — click Capture to snapshot baseline'}
+              </div>
             </div>
-            <div className="mt-1 text-[12px] text-[var(--cd-muted)]">
-              Status: {active.captured ? 'Captured' : 'Pending capture'}
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => onOpenTab('ads_sop')}
+                className="inline-flex h-7 items-center rounded-md border border-[var(--cd-border)] px-3 text-[12px] font-medium"
+              >
+                Ads SOP
+              </button>
+              <button
+                type="button"
+                onClick={() => onCapture(active.checkpoint_key)}
+                className="inline-flex h-7 items-center rounded-md bg-[var(--cd-cta-bg)] px-3 text-[12px] font-medium text-[var(--cd-cta-fg)]"
+              >
+                {active.captured ? 'Re-capture' : 'Capture Checkpoint'}
+              </button>
             </div>
           </div>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => onOpenTab('ads_sop')}
-              className="inline-flex h-7 items-center rounded-md border border-[var(--cd-border)] px-3 text-[12px] font-medium"
-            >
-              Ads SOP
-            </button>
-            <button
-              type="button"
-              onClick={() => onCapture(active.checkpoint_key)}
-              className="inline-flex h-7 items-center rounded-md bg-[var(--cd-cta-bg)] px-3 text-[12px] font-medium text-[var(--cd-cta-fg)]"
-            >
-              Capture Checkpoint
-            </button>
-          </div>
+
+          {metricEntries.length > 0 ? (
+            <div className="mt-3 grid grid-cols-2 gap-2.5 lg:grid-cols-4">
+              {metricEntries.slice(0, 8).map(([k, v]) => (
+                <div key={k} className="rounded-lg border border-[var(--cd-border)] bg-[var(--cd-canvas)] p-2.5">
+                  <div className="truncate text-[11px] text-[var(--cd-muted)]">{k.replace(/_/g, ' ')}</div>
+                  <div className="mt-0.5 font-mono text-[14px] font-medium text-[var(--cd-text)]">{v}</div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="m-auto text-[12.5px] text-[var(--cd-muted)]">
+              No measures recorded yet for {active.label}.
+            </div>
+          )}
         </div>
       )}
     </div>
