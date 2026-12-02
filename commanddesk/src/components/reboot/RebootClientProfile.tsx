@@ -6,102 +6,34 @@ import { useCommandStore } from '../../store/useCommandStore';
 import { CheckpointStrip } from './CheckpointStrip';
 import { ClientAdsDetail } from './ClientAdsDetail';
 import { ClientAnalyticsCards } from './ClientAnalyticsCards';
-import { ClientHaveMissingGrid } from './ClientHaveMissingGrid';
-import { ClientOpsLanesPanel } from './ClientOpsLanesPanel';
 import {
+  cleanHint,
+  formatClientName,
   formatCount,
   formatPct,
   formatUsd,
   KpiCard,
   ModePill,
   NeedsKendallBell,
-  TrackingTickBar,
+  PaginationBar,
 } from './RebootPrimitives';
 
-type ProfileSection = 'summary' | 'phases' | 'ads' | 'analytics';
+type ProfileSection = 'action' | 'phases' | 'ads' | 'analytics';
 
 const SECTION_TABS: { id: ProfileSection; label: string }[] = [
-  { id: 'summary', label: 'COO / CRO & Missing' },
+  { id: 'action', label: 'Action Queue' },
   { id: 'phases', label: 'Checkpoints & Phases' },
-  { id: 'ads', label: 'Google Ads & Keywords' },
+  { id: 'ads', label: 'Google Ads & Campaigns' },
   { id: 'analytics', label: t.analytics.tabLabel },
 ];
 
-function deriveTrackingSignal(items: { present: boolean }[]) {
-  const have = items.filter((i) => i.present).length;
-  const missing = items.filter((i) => !i.present).length;
-  const total = Math.max(1, have + missing);
-  const pct = Math.round((have / total) * 100);
-  if (missing === 0 && have > 0) {
-    return { uptime: '100% verified', inactiveFrom: undefined, dips: [] as number[] };
-  }
-  return {
-    uptime: `${pct}% setup (${missing} missing)`,
-    inactiveFrom: Math.max(2, Math.round((pct / 100) * 48)),
-    dips: [] as number[],
-  };
-}
+const CP_OFFSETS: Record<string, number> = { day_0: 0, day_14: 14, day_30: 30, day_60: 60, day_90: 90 };
 
-function ProfileSectionBody({
-  section,
-  profile,
-  onCaptureCheckpoint,
-  onOpenTab,
-}: {
-  section: ProfileSection;
-  profile: NonNullable<ReturnType<typeof useCommandStore.getState>['clientProfile']>;
-  onCaptureCheckpoint: (cpKey: string) => void;
-  onOpenTab: (tab: 'ads_sop' | 'seo_sop') => void;
-}) {
-  if (section === 'summary') {
-    const signal = deriveTrackingSignal(profile.completeness);
-    return (
-      <div className="space-y-5">
-        <div className="rounded-xl border border-[var(--cd-border)] bg-[var(--cd-surface)] p-4 shadow-[var(--cd-shadow-card)]">
-          <TrackingTickBar
-            label="Tracking & Setup Signal"
-            uptime={signal.uptime}
-            inactiveFrom={signal.inactiveFrom}
-            dips={signal.dips}
-          />
-        </div>
-        <ClientOpsLanesPanel lanes={profile.ops_lanes} />
-        <ClientHaveMissingGrid completeness={profile.completeness} audit={profile.health_audit} />
-      </div>
-    );
-  }
-  if (section === 'phases') {
-    return (
-      <div className="space-y-5">
-        <CheckpointStrip
-          checkpoints={profile.seo_checkpoints}
-          selectedKey="day_0"
-          onSelect={() => {}}
-          onCapture={onCaptureCheckpoint}
-        />
-        <div className="flex gap-2">
-          <button
-            type="button"
-            onClick={() => onOpenTab('ads_sop')}
-            className="inline-flex h-7 items-center rounded-md border border-[var(--cd-border)] bg-[var(--cd-surface)] px-3 text-[12px] font-medium text-[var(--cd-text)] hover:bg-[var(--cd-hover)]"
-          >
-            Open Full Ads SOP
-          </button>
-          <button
-            type="button"
-            onClick={() => onOpenTab('seo_sop')}
-            className="inline-flex h-7 items-center rounded-md border border-[var(--cd-border)] bg-[var(--cd-surface)] px-3 text-[12px] font-medium text-[var(--cd-text)] hover:bg-[var(--cd-hover)]"
-          >
-            Open Full SEO/GEO SOP
-          </button>
-        </div>
-      </div>
-    );
-  }
-  if (section === 'ads') {
-    return <ClientAdsDetail ads={profile.ads_detail} />;
-  }
-  return <ClientAnalyticsCards ga4={profile.ga4} clarity={profile.clarity} bing={profile.bing} />;
+function addDaysIso(baseIso: string, days: number): string {
+  const d = new Date(`${baseIso}T00:00:00`);
+  if (Number.isNaN(d.getTime())) return '—';
+  d.setDate(d.getDate() + days);
+  return d.toISOString().slice(0, 10);
 }
 
 function ProfileKpiGrid({
@@ -157,6 +89,189 @@ function ProfileKpiGrid({
   );
 }
 
+function ActionQueueTab({
+  clientId,
+  items,
+}: {
+  clientId: string;
+  items: NonNullable<ReturnType<typeof useCommandStore.getState>['clientProfile']>['completeness'];
+}) {
+  const showToast = useCommandStore((s) => s.showToast);
+  const [page, setPage] = useState(1);
+  const [editingKey, setEditingKey] = useState<string | null>(null);
+  const [draftVal, setDraftVal] = useState('');
+  const [overrides, setOverrides] = useState<Record<string, string>>(() => {
+    try {
+      return JSON.parse(localStorage.getItem(`reboot:clientOverrides:${clientId}`) ?? '{}') as Record<string, string>;
+    } catch {
+      return {};
+    }
+  });
+
+  const isVenue = clientId.toLowerCase() === 'paula-hartley-clayton';
+  const pending = items.filter(
+    (i) => !i.present && !overrides[i.key] && !(isVenue && i.key === 'lsa_verification'),
+  );
+  const visible = pending.slice((page - 1) * 5, page * 5);
+
+  const saveFix = () => {
+    if (!editingKey || !draftVal.trim()) return;
+    const next = { ...overrides, [editingKey]: draftVal.trim() };
+    setOverrides(next);
+    localStorage.setItem(`reboot:clientOverrides:${clientId}`, JSON.stringify(next));
+    setEditingKey(null);
+    setDraftVal('');
+    showToast('Saved configuration');
+  };
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col justify-between overflow-hidden rounded-xl border border-[var(--cd-border)] bg-[var(--cd-surface)]">
+      {editingKey && (
+        <div className="flex items-center gap-2 border-b border-[var(--cd-border)] bg-[var(--cd-canvas)] px-4 py-2.5">
+          <span className="text-[12px] font-medium text-[var(--cd-text)]">Configure {editingKey}:</span>
+          <input
+            type="text"
+            value={draftVal}
+            onChange={(e) => setDraftVal(e.target.value)}
+            placeholder="Enter ID, URL, or value..."
+            className="h-7 flex-1 rounded-md border border-[var(--cd-border)] bg-[var(--cd-surface)] px-2.5 text-[12px]"
+          />
+          <button
+            type="button"
+            onClick={saveFix}
+            className="inline-flex h-7 items-center rounded-md bg-[var(--cd-cta-bg)] px-3 text-[12px] font-medium text-[var(--cd-cta-fg)]"
+          >
+            Save
+          </button>
+          <button
+            type="button"
+            onClick={() => setEditingKey(null)}
+            className="inline-flex h-7 items-center rounded-md border border-[var(--cd-border)] px-2.5 text-[12px]"
+          >
+            Cancel
+          </button>
+        </div>
+      )}
+
+      <div className="divide-y divide-[var(--cd-border)]">
+        {visible.map((item) => (
+          <div key={item.key} className="flex items-center justify-between gap-3 px-4 py-2.5">
+            <div>
+              <div className="text-[13px] font-medium text-[var(--cd-text)]">{item.label}</div>
+              <div className="text-[11.5px] text-[var(--cd-muted)]">
+                {item.category} · {cleanHint(item.action_hint)}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setEditingKey(item.key);
+                setDraftVal(item.value ?? '');
+              }}
+              className="inline-flex h-7 shrink-0 items-center rounded-md bg-[var(--cd-cta-bg)] px-3 text-[12px] font-medium text-[var(--cd-cta-fg)] hover:opacity-90"
+            >
+              Fix / Edit
+            </button>
+          </div>
+        ))}
+        {visible.length === 0 && (
+          <div className="p-8 text-center text-[13px] text-[var(--cd-muted)]">
+            All required tracking &amp; setup items are configured.
+          </div>
+        )}
+      </div>
+
+      <PaginationBar page={page} pageSize={5} total={pending.length} onPageChange={setPage} />
+    </div>
+  );
+}
+
+function CheckpointsTab({
+  profile,
+  launchDate,
+  onCapture,
+  onOpenTab,
+}: {
+  profile: NonNullable<ReturnType<typeof useCommandStore.getState>['clientProfile']>;
+  launchDate: string;
+  onCapture: (cpKey: string) => void;
+  onOpenTab: (tab: 'ads_sop' | 'seo_sop') => void;
+}) {
+  const [selectedKey, setSelectedKey] = useState(profile.seo_checkpoints[0]?.checkpoint_key ?? 'day_0');
+  const active =
+    profile.seo_checkpoints.find((c) => c.checkpoint_key === selectedKey) ?? profile.seo_checkpoints[0];
+  const targetDate = addDaysIso(launchDate, CP_OFFSETS[selectedKey] ?? 0);
+
+  return (
+    <div className="space-y-4">
+      <CheckpointStrip
+        checkpoints={profile.seo_checkpoints}
+        selectedKey={selectedKey}
+        onSelect={setSelectedKey}
+        onCapture={onCapture}
+      />
+      {active && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--cd-border)] bg-[var(--cd-surface)] p-4">
+          <div>
+            <div className="text-[13.5px] font-semibold text-[var(--cd-text)]">
+              {active.checkpoint_key.replace('_', ' ').toUpperCase()} · Target {targetDate}
+            </div>
+            <div className="mt-1 text-[12px] text-[var(--cd-muted)]">
+              Status: {active.captured ? 'Captured' : 'Pending capture'}
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => onOpenTab('ads_sop')}
+              className="inline-flex h-7 items-center rounded-md border border-[var(--cd-border)] px-3 text-[12px] font-medium"
+            >
+              Ads SOP
+            </button>
+            <button
+              type="button"
+              onClick={() => onCapture(active.checkpoint_key)}
+              className="inline-flex h-7 items-center rounded-md bg-[var(--cd-cta-bg)] px-3 text-[12px] font-medium text-[var(--cd-cta-fg)]"
+            >
+              Capture Checkpoint
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ProfileTabBody({
+  section,
+  activeKey,
+  profile,
+  launchDate,
+  onCapture,
+  onOpenTab,
+}: {
+  section: ProfileSection;
+  activeKey: string;
+  profile: NonNullable<ReturnType<typeof useCommandStore.getState>['clientProfile']>;
+  launchDate: string;
+  onCapture: (cpKey: string) => void;
+  onOpenTab: (tab: 'ads_sop' | 'seo_sop') => void;
+}) {
+  if (section === 'action') return <ActionQueueTab clientId={activeKey} items={profile.completeness} />;
+  if (section === 'phases') {
+    return (
+      <CheckpointsTab
+        profile={profile}
+        launchDate={launchDate}
+        onCapture={onCapture}
+        onOpenTab={onOpenTab}
+      />
+    );
+  }
+  if (section === 'ads') return <ClientAdsDetail ads={profile.ads_detail} />;
+  return <ClientAnalyticsCards ga4={profile.ga4} clarity={profile.clarity} bing={profile.bing} />;
+}
+
 export function RebootClientProfile() {
   const overview = useCommandStore((s) => s.rebootOverview);
   const selectedClient = useCommandStore((s) => s.selectedRebootClient);
@@ -166,11 +281,15 @@ export function RebootClientProfile() {
   const loadClientProfile = useCommandStore((s) => s.loadClientProfile);
   const captureSopCheckpoint = useCommandStore((s) => s.captureSopCheckpoint);
   const setRebootTab = useCommandStore((s) => s.setRebootTab);
-  const [section, setSection] = useState<ProfileSection>('summary');
+  const [section, setSection] = useState<ProfileSection>('action');
 
   const clients = overview ? overview.clients : [];
-  const firstId = clients[0] ? clients[0].client_id : 'sns-roofing';
-  const activeKey = selectedClient ?? firstId;
+  const activeKey = selectedClient ?? clients[0]?.client_id ?? 'sns-roofing';
+  const [launchDate, setLaunchDate] = useState(() => localStorage.getItem(`reboot:launchDate:${activeKey}`) ?? '2026-11-01');
+
+  useEffect(() => {
+    setLaunchDate(localStorage.getItem(`reboot:launchDate:${activeKey}`) ?? '2026-11-01');
+  }, [activeKey]);
 
   useEffect(() => {
     if (!profile || profile.client.client_id !== activeKey) {
@@ -189,27 +308,45 @@ export function RebootClientProfile() {
   }
 
   const c = profile.client;
+  const isVenue = c.client_id.toLowerCase() === 'paula-hartley-clayton';
 
   return (
-    <div className="flex-1 overflow-y-auto p-4 pb-16 md:p-6 md:pb-16 space-y-5" data-testid="reboot-client-profile">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--cd-border)] pb-4">
+    <div className="flex h-full flex-col gap-4 overflow-hidden p-4 md:p-6" data-testid="reboot-client-profile">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--cd-border)] pb-3">
         <div>
-          <div className="text-[11px] font-semibold tracking-wider text-[var(--cd-muted)] uppercase">
-            {c.market ?? 'Market unset'} · {c.crm_source ?? 'No CRM'}
+          <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-[var(--cd-muted)]">
+            <span>{c.market ?? 'Market unset'} · Arc CRM</span>
+            <span className="rounded-full border border-[var(--cd-border)] bg-[var(--cd-surface)] px-2 py-0.5 text-[10px]">
+              {isVenue ? 'Venue' : 'Roofing'}
+            </span>
           </div>
-          <h1 className="text-[18px] font-semibold text-[var(--cd-text)]">{c.display_name}</h1>
+          <h1 className="text-[18px] font-semibold text-[var(--cd-text)]">
+            {formatClientName(c.client_id, c.display_name)}
+          </h1>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="flex items-center gap-1.5 text-[12px] text-[var(--cd-muted)]">
+            <span>Launch (Day 0)</span>
+            <input
+              type="date"
+              value={launchDate}
+              onChange={(e) => {
+                setLaunchDate(e.target.value);
+                localStorage.setItem(`reboot:launchDate:${activeKey}`, e.target.value);
+              }}
+              className="h-8 rounded-lg border border-[var(--cd-border)] bg-[var(--cd-surface)] px-2 text-[12px] text-[var(--cd-text)]"
+            />
+          </label>
           <ModePill mode={profile.mode} />
           <select
             aria-label="Switch Client Profile"
             value={activeKey}
             onChange={(e) => selectRebootClient(e.target.value, 'client_profile')}
-            className="h-9 rounded-lg border border-[var(--cd-border)] bg-[var(--cd-surface)] px-3 text-[12.5px] font-medium text-[var(--cd-text)]"
+            className="h-8 rounded-lg border border-[var(--cd-border)] bg-[var(--cd-surface)] px-2.5 text-[12.5px] font-medium text-[var(--cd-text)]"
           >
             {clients.map((cl) => (
               <option key={cl.client_id} value={cl.client_id}>
-                {cl.display_name}
+                {formatClientName(cl.client_id, cl.display_name)}
               </option>
             ))}
           </select>
@@ -228,7 +365,7 @@ export function RebootClientProfile() {
               type="button"
               data-testid={`profile-tab-${tab.id}`}
               onClick={() => setSection(tab.id)}
-              className={`-mb-px border-b-2 pb-2.5 text-[13px] transition-colors ${
+              className={`-mb-px border-b-2 pb-2 text-[13px] transition-colors ${
                 isAct
                   ? 'border-[var(--cd-accent)] font-semibold text-[var(--cd-text)]'
                   : 'border-transparent font-medium text-[var(--cd-muted)] hover:text-[var(--cd-text)]'
@@ -240,10 +377,12 @@ export function RebootClientProfile() {
         })}
       </div>
 
-      <ProfileSectionBody
+      <ProfileTabBody
         section={section}
+        activeKey={activeKey}
         profile={profile}
-        onCaptureCheckpoint={(cpKey) => void captureSopCheckpoint(activeKey, 'seo', cpKey)}
+        launchDate={launchDate}
+        onCapture={(cpKey) => void captureSopCheckpoint(activeKey, 'seo', cpKey)}
         onOpenTab={setRebootTab}
       />
     </div>

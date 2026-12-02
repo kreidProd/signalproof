@@ -17,6 +17,7 @@ import { RebootCooDesk } from './components/reboot/RebootCooDesk';
 import { RebootCroDesk } from './components/reboot/RebootCroDesk';
 import { RebootIntelView } from './components/reboot/RebootIntelView';
 import { RebootMlOptimizerView } from './components/reboot/RebootMlOptimizerView';
+import { RebootMonteCarloView } from './components/reboot/RebootMonteCarloView';
 import { RebootOnboardingView } from './components/reboot/RebootOnboardingView';
 import { RebootOverview } from './components/reboot/RebootOverview';
 import { RebootSopView } from './components/reboot/RebootSopView';
@@ -35,7 +36,7 @@ const MOBILE_REBOOT_TABS: { id: RebootTab; label: string }[] = [
   { id: 'coo', label: 'COO' },
   { id: 'cro', label: 'CRO' },
   { id: 'intel', label: 'Intel' },
-  { id: 'moneyball', label: 'Moneyball' },
+  { id: 'moneyball', label: 'Monte Carlo' },
   { id: 'approvals', label: 'Approvals' },
 ];
 
@@ -80,7 +81,7 @@ const REBOOT_TAB_RENDERERS: Record<RebootTab, () => React.ReactNode> = {
   cro: () => <RebootCroDesk />,
   intel: () => <RebootIntelView />,
   ml_optimizer: () => <RebootMlOptimizerView mode="optimizer" />,
-  moneyball: () => <RebootMlOptimizerView mode="moneyball" />,
+  moneyball: () => <RebootMonteCarloView />,
   approvals: () => <RebootApprovalsView />,
 };
 

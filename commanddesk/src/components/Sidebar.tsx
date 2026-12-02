@@ -70,7 +70,7 @@ const REBOOT_GROUPS: { group: string; items: { id: RebootTab; label: string; ico
       { id: 'coo', label: 'COO Desk', icon: Briefcase },
       { id: 'cro', label: 'CRO Desk', icon: FlaskConical },
       { id: 'ml_optimizer', label: 'ML Optimizer', icon: HardHat },
-      { id: 'moneyball', label: 'Moneyball Projections', icon: LineChart },
+      { id: 'moneyball', label: 'Monte Carlo', icon: LineChart },
     ],
   },
 ];

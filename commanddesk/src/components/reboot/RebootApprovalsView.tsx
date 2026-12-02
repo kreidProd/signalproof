@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react';
 import { LoadingState } from '@/components/ui';
 import { useCommandStore } from '../../store/useCommandStore';
 import type { RebootApprovalItem } from '../../types/domain';
-import { KpiCard, ModePill, SectionHeader } from './RebootPrimitives';
+import { KpiCard, ModePill, PaginationBar, SectionHeader, formatClientName } from './RebootPrimitives';
 
 const STATUS_FILTERS = ['All', 'Needs Kendall', 'Applied', 'Declined', 'Stale'] as const;
 
@@ -117,6 +117,7 @@ export function RebootApprovalsView() {
   const overview = useCommandStore((s) => s.rebootOverview);
   const decideApproval = useCommandStore((s) => s.decideRebootApproval);
   const [statusFilter, setStatusFilter] = useState<(typeof STATUS_FILTERS)[number]>('All');
+  const [page, setPage] = useState(1);
 
   const counts = useMemo(() => {
     const out: Record<string, number> = {
@@ -142,7 +143,7 @@ export function RebootApprovalsView() {
   }
 
   return (
-    <div className="flex-1 space-y-5 overflow-y-auto p-4 pb-8 md:p-6" data-testid="reboot-approvals-view">
+    <div className="flex h-full flex-col gap-4 overflow-hidden p-4 md:p-6" data-testid="reboot-approvals-view">
       <SectionHeader
         title="Approvals"
         subtitle="Owner-gated proposals · 1-tap approval queue for Reboot Ops."
@@ -216,7 +217,7 @@ export function RebootApprovalsView() {
         )}
       </div>
 
-      <div className="overflow-hidden rounded-xl border border-[var(--cd-border)] bg-[var(--cd-surface)] shadow-[var(--cd-shadow-card)]">
+      <div className="flex min-h-0 flex-1 flex-col justify-between overflow-hidden rounded-xl border border-[var(--cd-border)] bg-[var(--cd-surface)] shadow-[var(--cd-shadow-card)]">
         <table className="w-full text-left text-[12.5px]">
           <thead>
             <tr className="border-b border-[var(--cd-border)] bg-[var(--cd-sidebar)] text-[11px] font-semibold uppercase tracking-wider text-[var(--cd-muted)]">
@@ -228,10 +229,10 @@ export function RebootApprovalsView() {
             </tr>
           </thead>
           <tbody>
-            {filtered.map((apr) => (
+            {filtered.slice((page - 1) * 6, page * 6).map((apr) => (
               <ApprovalRow
                 key={apr.id}
-                apr={apr}
+                apr={{ ...apr, client_key: formatClientName(apr.client_key, apr.client_key) }}
                 onDecide={(verdict) => void decideApproval(apr.id, apr.action_hash, verdict)}
               />
             ))}
@@ -242,6 +243,7 @@ export function RebootApprovalsView() {
             No approvals in &ldquo;{statusFilter}&rdquo;.
           </div>
         )}
+        <PaginationBar page={page} pageSize={6} total={filtered.length} onPageChange={setPage} />
       </div>
     </div>
   );
