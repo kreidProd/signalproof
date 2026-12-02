@@ -8,7 +8,7 @@ import { ClientAnalyticsCards } from './ClientAnalyticsCards';
 import { ClientAuditChat } from './ClientAuditChat';
 import { ClientHaveMissingGrid } from './ClientHaveMissingGrid';
 import { ClientOpsLanesPanel } from './ClientOpsLanesPanel';
-import { formatCount, formatPct, formatUsd, KpiCard, ModePill } from './RebootPrimitives';
+import { formatCount, formatPct, formatUsd, KpiCard, ModePill, TrackingTickBar } from './RebootPrimitives';
 
 type ProfileSection = 'summary' | 'phases' | 'ads' | 'analytics';
 
@@ -33,6 +33,9 @@ function ProfileSectionBody({
   if (section === 'summary') {
     return (
       <div className="space-y-5">
+        <div className="rounded-xl border border-[var(--cd-border)] bg-[var(--cd-surface)] p-4 shadow-[var(--cd-shadow-card)]">
+          <TrackingTickBar label="CallRail + GA4 Signal · 90d" uptime="99.4% verified" />
+        </div>
         <ClientOpsLanesPanel lanes={profile.ops_lanes} />
         <ClientHaveMissingGrid completeness={profile.completeness} audit={profile.health_audit} />
       </div>

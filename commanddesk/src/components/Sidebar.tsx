@@ -2,17 +2,18 @@ import { useState } from 'react';
 import {
   Activity,
   AlertCircle,
-  BarChart3,
   Briefcase,
   CalendarRange,
-  CheckSquare,
+  CheckCircle2,
   ChevronDown,
   ChevronRight,
-  Cpu,
   Eye,
+  FlaskConical,
   Globe,
+  HardHat,
   Inbox,
   Layers,
+  LayoutGrid,
   Megaphone,
   Moon,
   Plus,
@@ -20,7 +21,6 @@ import {
   Search,
   SquarePen,
   Sun,
-  UserCheck,
   Users,
 } from 'lucide-react';
 import type { NavFilter } from '../lib/filterIssues';
@@ -44,17 +44,70 @@ const SMART_VIEWS: SmartNavItem[] = [
   { id: 'command_center', testId: 'nav-command-center', label: 'Agent Command', icon: Activity },
 ];
 
-const REBOOT_TABS: { id: RebootTab; label: string; icon: typeof Layers }[] = [
-  { id: 'overview', label: 'Overview & Clients', icon: Users },
-  { id: 'client_profile', label: 'Client Profile', icon: UserCheck },
-  { id: 'ads_sop', label: 'Google Ads SOP', icon: Megaphone },
-  { id: 'seo_sop', label: 'SEO / GEO SOP', icon: Globe },
-  { id: 'coo', label: 'COO Desk', icon: Briefcase },
-  { id: 'cro', label: 'CRO Desk', icon: BarChart3 },
-  { id: 'intel', label: 'Intel & Research', icon: Radar },
-  { id: 'ml_optimizer', label: 'ML Optimizer', icon: Cpu },
-  { id: 'approvals', label: 'Approvals & Runs', icon: CheckSquare },
+const REBOOT_GROUPS: { group: string; items: { id: RebootTab; label: string; icon: typeof Layers }[] }[] = [
+  {
+    group: 'COMMAND',
+    items: [
+      { id: 'overview', label: 'Overview', icon: LayoutGrid },
+      { id: 'seo_sop', label: 'SEO / GEO SOP', icon: Globe },
+      { id: 'ads_sop', label: 'Google Ads SOP', icon: Megaphone },
+      { id: 'approvals', label: 'Approvals', icon: CheckCircle2 },
+    ],
+  },
+  {
+    group: 'CLIENTS',
+    items: [{ id: 'client_profile', label: 'Client Profiles', icon: Users }],
+  },
+  {
+    group: 'DESKS & AI',
+    items: [
+      { id: 'intel', label: 'Intel & Research', icon: Radar },
+      { id: 'coo', label: 'COO Desk', icon: Briefcase },
+      { id: 'cro', label: 'CRO Desk', icon: FlaskConical },
+      { id: 'ml_optimizer', label: 'ML Optimizer', icon: HardHat },
+    ],
+  },
 ];
+
+function RebootNavItem({
+  item,
+  active,
+  pendingCount,
+  onSelect,
+}: {
+  item: { id: RebootTab; label: string; icon: typeof Layers };
+  active: boolean;
+  pendingCount: number;
+  onSelect: (tab: RebootTab) => void;
+}) {
+  const Icon = item.icon;
+  return (
+    <button
+      type="button"
+      data-testid={`reboot-nav-${item.id}`}
+      onClick={() => onSelect(item.id)}
+      className={`flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-[13px] transition-colors ${
+        active
+          ? 'border border-[var(--cd-border)] bg-[var(--cd-surface)] font-semibold text-[var(--cd-text)] shadow-xs'
+          : 'font-medium text-[var(--cd-muted)] hover:bg-[var(--cd-hover)] hover:text-[var(--cd-text)]'
+      }`}
+    >
+      <Icon
+        className={`h-4 w-4 shrink-0 ${active ? 'text-[var(--cd-accent)]' : 'text-[var(--cd-muted)]'}`}
+        strokeWidth={1.75}
+      />
+      <span className="flex-1 truncate text-left">{item.label}</span>
+      {item.id === 'approvals' && pendingCount > 0 && (
+        <span
+          className="rounded-full px-2 py-0.5 text-[11px] font-semibold"
+          style={{ backgroundColor: 'var(--cd-amber-bg)', color: 'var(--cd-amber-fg)' }}
+        >
+          {pendingCount}
+        </span>
+      )}
+    </button>
+  );
+}
 
 function RebootNavList({
   activeTab,
@@ -66,39 +119,23 @@ function RebootNavList({
   onSelect: (tab: RebootTab) => void;
 }) {
   return (
-    <nav className="flex-1 space-y-1 overflow-y-auto px-2.5 py-3">
-      {REBOOT_TABS.map((item) => {
-        const Icon = item.icon;
-        const active = activeTab === item.id;
-        return (
-          <button
-            key={item.id}
-            type="button"
-            data-testid={`reboot-nav-${item.id}`}
-            onClick={() => onSelect(item.id)}
-            className={`flex h-9 w-full items-center gap-2.5 rounded-lg px-3 text-[13.5px] transition-colors ${
-              active
-                ? 'bg-[var(--cd-selected)] font-medium text-[var(--cd-text)]'
-                : 'text-[var(--cd-muted)] hover:bg-[var(--cd-hover)] hover:text-[var(--cd-text)]'
-            }`}
-          >
-            <Icon className="h-4 w-4 shrink-0" />
-            <span className="flex-1 truncate text-left">{item.label}</span>
-            {item.id === 'approvals' && (
-              <span
-                className="rounded-full px-2 py-0.5 text-[11px] font-semibold"
-                style={
-                  pendingCount > 0
-                    ? { backgroundColor: 'var(--cd-amber-bg)', color: 'var(--cd-amber-fg)' }
-                    : { backgroundColor: 'var(--cd-subtle)', color: 'var(--cd-muted)' }
-                }
-              >
-                {pendingCount}
-              </span>
-            )}
-          </button>
-        );
-      })}
+    <nav className="flex-1 space-y-4 overflow-y-auto px-3 py-3">
+      {REBOOT_GROUPS.map((g) => (
+        <div key={g.group} className="space-y-0.5">
+          <p className="px-2.5 pb-1 text-[11px] font-semibold tracking-wider text-[var(--cd-muted)]">
+            {g.group}
+          </p>
+          {g.items.map((item) => (
+            <RebootNavItem
+              key={item.id}
+              item={item}
+              active={activeTab === item.id}
+              pendingCount={pendingCount}
+              onSelect={onSelect}
+            />
+          ))}
+        </div>
+      ))}
     </nav>
   );
 }

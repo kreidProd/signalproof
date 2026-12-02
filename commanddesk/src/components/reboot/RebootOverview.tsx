@@ -1,4 +1,13 @@
-import { RefreshCw } from 'lucide-react';
+import {
+  BarChart3,
+  Building2,
+  CalendarCheck,
+  CreditCard,
+  RefreshCw,
+  Search,
+  ShieldAlert,
+  TrendingUp,
+} from 'lucide-react';
 import { useState } from 'react';
 import { useCommandStore } from '../../store/useCommandStore';
 import { LoadingState } from '@/components/ui';
@@ -42,6 +51,7 @@ export function RebootOverview() {
   const setRebootTab = useCommandStore((s) => s.setRebootTab);
   const selectRebootClient = useCommandStore((s) => s.selectRebootClient);
   const [filterMode, setFilterMode] = useState<PacingFilter>('all');
+  const [search, setSearch] = useState('');
 
   if (!overview) {
     return <LoadingState labelKey="rebootOverview" variant="page" size="md" className="flex-1" />;
@@ -50,7 +60,10 @@ export function RebootOverview() {
   const behindCount = overview.clients.filter((c) => c.health === 'Behind' || c.health === 'At risk').length;
   const onPaceCount = overview.clients.filter((c) => c.health === 'On pace').length;
   const otherCount = overview.clients.length - behindCount - onPaceCount;
-  const visibleClients = filterAndSortClients(overview.clients, filterMode);
+  const query = search.trim().toLowerCase();
+  const visibleClients = filterAndSortClients(overview.clients, filterMode).filter(
+    (c) => !query || c.display_name.toLowerCase().includes(query) || (c.market ?? '').toLowerCase().includes(query),
+  );
   const k = overview.kpis;
 
   return (
@@ -76,70 +89,117 @@ export function RebootOverview() {
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-6">
         <KpiCard
+          icon={Building2}
+          iconTone="bg-[var(--cd-emerald-bg)] text-[var(--cd-emerald-fg)]"
+          badge={`${onPaceCount} On pace`}
+          badgeTone="success"
           label="Active Clients"
           value={`${k.active_clients} / ${k.total_clients}`}
           sub="All roofers visible"
         />
-        <KpiCard label="Total Spend" value={formatUsd(k.total_spend_usd)} sub="Cycle to date" />
-        <KpiCard label="Inspections" value={formatCount(k.total_inspections)} sub={`${formatCount(k.total_leads)} leads`} />
-        <KpiCard label="Signed Jobs" value={formatCount(k.total_signed)} sub={`Avg CPI ${formatUsd(k.avg_cpi_usd)}`} />
         <KpiCard
-          label="CRO Book Rate"
-          value={formatPct(k.cro_book_rate_pct)}
-          sub={`P50 MRR ${formatUsd(k.cro_mrr_p50_usd)}`}
+          icon={CreditCard}
+          iconTone="bg-[var(--cd-indigo-bg)] text-[var(--cd-accent)]"
+          badge="Cycle MTD"
+          badgeTone="info"
+          label="Total Spend"
+          value={formatUsd(k.total_spend_usd)}
+          sub="Cycle to date"
         />
         <KpiCard
+          icon={CalendarCheck}
+          iconTone="bg-[var(--cd-indigo-bg)] text-[var(--cd-accent)]"
+          badge={`${formatCount(k.total_leads)} leads`}
+          badgeTone="info"
+          label="Inspections"
+          value={formatCount(k.total_inspections)}
+          sub="Booked inspections"
+        />
+        <KpiCard
+          icon={TrendingUp}
+          iconTone="bg-[var(--cd-emerald-bg)] text-[var(--cd-emerald-fg)]"
+          badge={`CPI ${formatUsd(k.avg_cpi_usd)}`}
+          badgeTone="success"
+          label="Signed Jobs"
+          value={formatCount(k.total_signed)}
+          sub="Closed jobs"
+        />
+        <KpiCard
+          icon={BarChart3}
+          iconTone="bg-[var(--cd-indigo-bg)] text-[var(--cd-accent)]"
+          badge={`P50 ${formatUsd(k.cro_mrr_p50_usd)}`}
+          badgeTone="info"
+          label="CRO Book Rate"
+          value={formatPct(k.cro_book_rate_pct)}
+          sub="Funnel conversion"
+        />
+        <KpiCard
+          icon={ShieldAlert}
+          iconTone={k.pending_approvals > 0 ? 'bg-[var(--cd-amber-bg)] text-[var(--cd-amber-fg)]' : 'bg-[var(--cd-subtle)] text-[var(--cd-muted)]'}
+          badge={`${k.open_incidents} alerts`}
+          badgeTone={k.pending_approvals > 0 ? 'warning' : 'neutral'}
           label="Pending Gates"
           value={String(k.pending_approvals)}
-          sub={`${k.open_incidents} heartbeat alert(s)`}
+          sub="Needs Kendall"
         />
       </div>
 
-      <div className="rounded-xl border border-[var(--cd-border)] bg-[var(--cd-surface)]">
-        <div className="flex items-center justify-between border-b border-[var(--cd-border)] px-4 py-3">
-          <div className="flex flex-wrap items-center gap-3">
-            <span className="text-[13.5px] font-semibold text-[var(--cd-text)]">
-              All Clients ({visibleClients.length})
-            </span>
-            <div
-              data-testid="overview-pacing-filters"
-              className="flex flex-wrap rounded-lg border border-[var(--cd-border)] p-0.5 text-[11.5px]"
-            >
-              {(
-                [
-                  { id: 'all', label: `All (${overview.clients.length})` },
-                  { id: 'behind', label: `Behind / At Risk (${behindCount})` },
-                  { id: 'on_pace', label: `On Pace (${onPaceCount})` },
-                  { id: 'other', label: `Other (${otherCount})` },
-                ] as { id: PacingFilter; label: string }[]
-              ).map((tab) => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setFilterMode(tab.id)}
-                  className={`rounded-md px-2.5 py-1 ${
-                    filterMode === tab.id
-                      ? 'bg-[var(--cd-selected)] font-medium text-[var(--cd-text)]'
-                      : 'text-[var(--cd-muted)]'
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              ))}
-            </div>
-          </div>
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--cd-border)]">
+        <div data-testid="overview-pacing-filters" className="flex items-center gap-6">
+          {(
+            [
+              { id: 'all', label: `All (${overview.clients.length})` },
+              { id: 'behind', label: `Behind / At Risk (${behindCount})` },
+              { id: 'on_pace', label: `On Pace (${onPaceCount})` },
+              { id: 'other', label: `Other (${otherCount})` },
+            ] as { id: PacingFilter; label: string }[]
+          ).map((tab) => {
+            const isAct = filterMode === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setFilterMode(tab.id)}
+                className={`-mb-px border-b-2 pb-2.5 text-[13px] transition-colors ${
+                  isAct
+                    ? 'border-[var(--cd-accent)] font-semibold text-[var(--cd-text)]'
+                    : 'border-transparent font-medium text-[var(--cd-muted)] hover:text-[var(--cd-text)]'
+                }`}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
+        <div className="relative mb-2 w-64">
+          <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-[var(--cd-muted)]" strokeWidth={1.75} />
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search clients or markets..."
+            className="h-8 w-full rounded-lg border border-[var(--cd-border)] bg-[var(--cd-surface)] pl-8 pr-3 text-[12.5px] text-[var(--cd-text)]"
+          />
+        </div>
+      </div>
+
+      <div className="overflow-hidden rounded-xl border border-[var(--cd-border)] bg-[var(--cd-surface)] shadow-[var(--cd-shadow-card)]">
+        <div className="flex items-center justify-between border-b border-[var(--cd-border)] px-4 py-2.5">
+          <span className="text-[13px] font-semibold text-[var(--cd-text)]">
+            All Clients ({visibleClients.length})
+          </span>
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={() => setRebootTab('ads_sop')}
-              className="cd-btn-secondary text-[12px]"
+              className="inline-flex h-7 items-center rounded-md border border-[var(--cd-border)] bg-[var(--cd-surface)] px-3 text-[12px] font-medium text-[var(--cd-text)] hover:bg-[var(--cd-hover)]"
             >
               Google Ads SOP
             </button>
             <button
               type="button"
               onClick={() => setRebootTab('seo_sop')}
-              className="cd-btn-secondary text-[12px]"
+              className="inline-flex h-7 items-center rounded-md border border-[var(--cd-border)] bg-[var(--cd-surface)] px-3 text-[12px] font-medium text-[var(--cd-text)] hover:bg-[var(--cd-hover)]"
             >
               SEO/GEO SOP
             </button>

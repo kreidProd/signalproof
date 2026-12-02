@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { useCommandStore } from '../../store/useCommandStore';
 import type { SopGateItem } from '../../types/domain';
 import { CheckpointStrip } from './CheckpointStrip';
+import { SopGateStepper, TrackingTickBar } from './RebootPrimitives';
 import { ScorecardTable } from './ScorecardTable';
 
 const PILL_MAP: Record<string, { label: string; border: string; fg: string }> = {
@@ -298,6 +299,22 @@ export function RebootSopView({ sopKind }: { sopKind: 'ads' | 'seo' }) {
         activeClient={v.activeClient}
         onSelectClient={(id) => selectRebootClient(id)}
       />
+
+      <div className="divide-y divide-[var(--cd-border)] overflow-hidden rounded-xl border border-[var(--cd-border)] bg-[var(--cd-surface)] shadow-[var(--cd-shadow-card)]">
+        <div className="p-4">
+          <SopGateStepper
+            steps={[
+              { label: 'Account & Pixel', status: 'done' },
+              { label: 'CallRail Whisper', status: 'done' },
+              { label: 'Proof Gate', status: 'current' },
+              { label: 'Live Launch', status: 'pending' },
+            ]}
+          />
+        </div>
+        <div className="p-4">
+          <TrackingTickBar label="CallRail + Google Ads Conversion Signal · 90d" uptime="99.4% verified" />
+        </div>
+      </div>
 
       <CheckpointStrip
         checkpoints={v.checkpoints}
