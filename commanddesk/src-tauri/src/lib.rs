@@ -14,6 +14,7 @@ pub mod reboot_ops;
 pub mod reboot_profile;
 pub mod reboot_sop;
 pub mod reboot_vps;
+pub mod webhooks;
 pub mod repo;
 pub mod telemetry;
 pub mod triage;

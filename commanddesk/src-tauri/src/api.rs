@@ -33,6 +33,7 @@ use crate::reboot_ops::{self, DecideApprovalInput};
 use crate::reboot_profile::{self, SendChatInput};
 use crate::reboot_sop::{self, CaptureCheckpointInput, DecideSopGateInput, RunReadonlyInput};
 use crate::reboot_vps;
+use crate::webhooks;
 use crate::repo::{self, IssueFilter};
 use crate::{telemetry, triage};
 
@@ -79,6 +80,9 @@ fn is_public_auth_path(path: &str) -> bool {
             | "/api/auth/passkey/status"
             | "/api/auth/passkey/login/start"
             | "/api/auth/passkey/login/finish"
+            | "/api/webhooks/github"
+            | "/api/webhooks/slack"
+            | "/api/webhooks/gmail"
     )
 }
 
@@ -180,6 +184,9 @@ pub fn build_router_with_state(state: AppState) -> Router {
         .route("/api/reboot/vps/jobs", get(reboot_vps_jobs_handler))
         .route("/api/reboot/vps/jobs/:unit/trigger", post(reboot_vps_trigger_handler))
         .route("/api/reboot/vps/jobs/:unit/logs", get(reboot_vps_logs_handler))
+        .route("/api/webhooks/github", post(webhooks::github_webhook_handler))
+        .route("/api/webhooks/slack", post(webhooks::slack_webhook_handler))
+        .route("/api/webhooks/gmail", post(webhooks::gmail_webhook_handler))
         .route("/api/import/linear", post(import_linear_handler))
         .route("/api/internal/refresh", post(internal_refresh_handler))
         .route("/api/events", get(events_handler))
