@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { LoadingState } from '@/components/ui';
-import { labels, t } from '@/config/labels';
+import { classifyError, labels, t } from '@/config/labels';
 import { api } from '../../lib/api';
 import type { VpsJobsPayload } from '../../types/domain';
 
@@ -42,7 +42,8 @@ export function VpsJobsPanel() {
       const data = await api.fetchRebootVpsJobs();
       setPayload(data);
     } catch (err) {
-      setNotice(err instanceof Error ? err.message : t.vps.errLoad);
+      const c = classifyError(err);
+      setNotice(`[${c.code}] ${c.message}`);
     } finally {
       setLoading(false);
     }
@@ -60,7 +61,8 @@ export function VpsJobsPanel() {
       setNotice(`${res.unit}: ${res.message}`);
       await loadJobs();
     } catch (err) {
-      setNotice(err instanceof Error ? err.message : `${t.vps.errTrigger}: ${service}`);
+      const c = classifyError(err);
+      setNotice(`[${c.code}] ${service}: ${c.message}`);
     } finally {
       setTriggeringUnit(null);
     }
@@ -73,7 +75,8 @@ export function VpsJobsPanel() {
       const res = await api.fetchRebootVpsJobLogs(service, 40);
       setLogLines(res.lines);
     } catch (err) {
-      setLogLines([err instanceof Error ? err.message : t.vps.errLogs]);
+      const c = classifyError(err);
+      setLogLines([`[${c.code}] ${c.message}`]);
     } finally {
       setLogsLoading(false);
     }

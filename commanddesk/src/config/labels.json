@@ -95,5 +95,15 @@
     "generic": "Something went wrong",
     "unauthorized": "Unauthorized — check your access token",
     "network": "Network error — server unreachable"
+  },
+  "errorCodes": {
+    "ERR_BILLING_DEPLETED": "AI Studio credits depleted — top up at https://ai.studio/projects",
+    "ERR_RATE_LIMITED": "Provider rate limit hit (HTTP 429) — retrying after cooldown",
+    "ERR_AUTH_UNAUTHORIZED": "Unauthorized (HTTP 401) — verify token or re-authenticate with Touch ID",
+    "ERR_CONFIG_MISSING": "Required client or API configuration is missing",
+    "ERR_NETWORK_TIMEOUT": "Upstream service timed out or unreachable",
+    "ERR_VPS_INVALID_UNIT": "Invalid systemd unit name (must match reboot-*.service)",
+    "ERR_VPS_TRIGGER_FAILED": "Systemd trigger failed — check journalctl -u commanddesk",
+    "ERR_UNKNOWN": "Unexpected error — inspect journalctl -u commanddesk"
   }
 }

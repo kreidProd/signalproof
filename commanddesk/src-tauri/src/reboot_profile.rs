@@ -718,13 +718,29 @@ fn parse_gemini_text(body: &Value) -> Option<String> {
     }
 }
 
-async fn call_gemini_ops_chat(profile: &ClientProfilePayload, user_msg: &str) -> Option<String> {
-    if std::env::var("COMMANDDESK_REBOOT_FORCE_FALLBACK").ok().as_deref() == Some("1") {
-        return None;
+fn classify_gemini_http_error(status: u16) -> &'static str {
+    match status {
+        402 => "ERR_BILLING_DEPLETED",
+        429 => "ERR_RATE_LIMITED",
+        401 | 403 => "ERR_AUTH_UNAUTHORIZED",
+        408 | 504 => "ERR_NETWORK_TIMEOUT",
+        _ => "ERR_UNKNOWN",
     }
-    let api_key = std::env::var("GEMINI_API_KEY").ok()?.trim().to_string();
+}
+
+async fn call_gemini_ops_chat(
+    profile: &ClientProfilePayload,
+    user_msg: &str,
+) -> Result<String, &'static str> {
+    if std::env::var("COMMANDDESK_REBOOT_FORCE_FALLBACK").ok().as_deref() == Some("1") {
+        return Err("ERR_CONFIG_MISSING");
+    }
+    let api_key = std::env::var("GEMINI_API_KEY")
+        .map_err(|_| "ERR_CONFIG_MISSING")?
+        .trim()
+        .to_string();
     if api_key.is_empty() {
-        return None;
+        return Err("ERR_CONFIG_MISSING");
     }
     let model = std::env::var("COMMANDDESK_GEMINI_MODEL")
         .ok()
@@ -745,13 +761,30 @@ async fn call_gemini_ops_chat(profile: &ClientProfilePayload, user_msg: &str) ->
     let client = reqwest::Client::builder()
         .timeout(Duration::from_secs(20))
         .build()
-        .ok()?;
-    let res = client.post(url).json(&payload).send().await.ok()?;
-    if !res.status().is_success() {
-        return None;
+        .map_err(|_| "ERR_NETWORK_TIMEOUT")?;
+    let res = client.post(url).json(&payload).send().await.map_err(|_| {
+        eprintln!("[ops_chat] client={} code=ERR_NETWORK_TIMEOUT", profile.client.client_id);
+        "ERR_NETWORK_TIMEOUT"
+    })?;
+    let status = res.status();
+    if !status.is_success() {
+        let code = classify_gemini_http_error(status.as_u16());
+        eprintln!(
+            "[ops_chat] client={} code={} http={}",
+            profile.client.client_id,
+            code,
+            status.as_u16()
+        );
+        return Err(code);
     }
-    let body: Value = res.json().await.ok()?;
-    parse_gemini_text(&body)
+    let body: Value = res.json().await.map_err(|_| {
+        eprintln!("[ops_chat] client={} code=ERR_UNKNOWN parse_error", profile.client.client_id);
+        "ERR_UNKNOWN"
+    })?;
+    parse_gemini_text(&body).ok_or_else(|| {
+        eprintln!("[ops_chat] client={} code=ERR_UNKNOWN empty_text", profile.client.client_id);
+        "ERR_UNKNOWN"
+    })
 }
 
 pub async fn send_client_chat(
@@ -765,8 +798,12 @@ pub async fn send_client_chat(
     }
     let profile = get_client_profile(db, client_key).await?;
     let reply = match call_gemini_ops_chat(&profile, trimmed).await {
-        Some(ai_reply) => ai_reply,
-        None => generate_grounded_reply(&profile, trimmed),
+        Ok(ai_reply) => ai_reply,
+        Err("ERR_CONFIG_MISSING") => generate_grounded_reply(&profile, trimmed),
+        Err(code) => format!(
+            "{}\n\n_Fallback ({code}) — see journalctl -u commanddesk_",
+            generate_grounded_reply(&profile, trimmed)
+        ),
     };
     let ts = now_iso();
 
@@ -841,5 +878,14 @@ mod tests {
         );
         let empty = json!({ "candidates": [{ "content": { "parts": [{ "text": "   " }] } }] });
         assert_eq!(parse_gemini_text(&empty), None);
+    }
+
+    #[test]
+    fn classifies_gemini_http_errors() {
+        assert_eq!(classify_gemini_http_error(402), "ERR_BILLING_DEPLETED");
+        assert_eq!(classify_gemini_http_error(429), "ERR_RATE_LIMITED");
+        assert_eq!(classify_gemini_http_error(401), "ERR_AUTH_UNAUTHORIZED");
+        assert_eq!(classify_gemini_http_error(504), "ERR_NETWORK_TIMEOUT");
+        assert_eq!(classify_gemini_http_error(500), "ERR_UNKNOWN");
     }
 }

@@ -1,6 +1,6 @@
 import { Fingerprint, Lock } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { t } from '@/config/labels';
+import { classifyError, t } from '@/config/labels';
 import { setStoredApiToken } from '../lib/api';
 import {
   fetchPasskeyStatus,
@@ -40,7 +40,8 @@ export function CloudAuthGate({ onSignedIn }: { onSignedIn: () => void }) {
       await loginWithPasskey();
       onSignedIn();
     } catch (err) {
-      setError(err instanceof Error ? err.message : t.auth.errUnlock);
+      const classified = classifyError(err);
+      setError(`[${classified.code}] ${err instanceof Error ? err.message : t.auth.errUnlock}`);
     } finally {
       setBusy(false);
     }
@@ -56,7 +57,8 @@ export function CloudAuthGate({ onSignedIn }: { onSignedIn: () => void }) {
       await registerPasskey(trimmed);
       onSignedIn();
     } catch (err) {
-      setError(err instanceof Error ? err.message : t.auth.errEnroll);
+      const classified = classifyError(err);
+      setError(`[${classified.code}] ${err instanceof Error ? err.message : t.auth.errEnroll}`);
     } finally {
       setBusy(false);
     }
