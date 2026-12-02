@@ -1,15 +1,12 @@
 import { useCommandStore } from '../../store/useCommandStore';
+import { LoadingState } from '@/components/ui';
 import { formatPct, formatUsd, KpiCard, ModePill, SectionHeader } from './RebootPrimitives';
 
 export function RebootCroDesk() {
   const cro = useCommandStore((s) => s.rebootCro);
 
   if (!cro) {
-    return (
-      <div className="flex flex-1 items-center justify-center text-[13px] text-[var(--cd-muted)]">
-        Loading CRO Desk...
-      </div>
-    );
+    return <LoadingState labelKey="croDesk" variant="page" size="md" className="flex-1" />;
   }
 
   const f = cro.funnel;

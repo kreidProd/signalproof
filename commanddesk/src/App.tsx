@@ -2,6 +2,7 @@ import { Menu, X } from 'lucide-react';
 import { useEffect, useMemo } from 'react';
 import { AgentCommandCenter } from './components/AgentCommandCenter';
 import { CloudAuthGate } from './components/CloudAuthGate';
+import { LoadingState } from '@/components/ui';
 import { CommandPalette } from './components/CommandPalette';
 import { GroupedListView } from './components/GroupedListView';
 import { IssueDrawer } from './components/IssueDrawer';
@@ -220,11 +221,7 @@ export function App() {
 
   function renderMainContent() {
     if (loading && issues.length === 0) {
-      return (
-        <div className="flex flex-1 items-center justify-center text-[13px] text-[var(--cd-muted)]">
-          Loading workspace...
-        </div>
-      );
+      return <LoadingState labelKey="workspace" variant="page" size="lg" className="flex-1" />;
     }
     if (errorMessage && issues.length === 0) {
       return (

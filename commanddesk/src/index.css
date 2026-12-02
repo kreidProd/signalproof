@@ -30,6 +30,11 @@
   --cd-teal-bg: #ccfbf1;
   --cd-teal-fg: #115e59;
   --cd-backdrop: rgba(17, 18, 20, 0.35);
+  --cd-loader-color: var(--cd-text);
+  --cd-loader-size-sm: 20px;
+  --cd-loader-size-md: 32px;
+  --cd-loader-size-lg: 44px;
+  --cd-loader-speed: 1.15;
 }
 
 [data-theme='dark'] {
