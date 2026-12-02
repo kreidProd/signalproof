@@ -10,6 +10,7 @@ RUN groupadd --gid 10001 signalproof \
     && useradd --uid 10001 --gid 10001 --create-home --shell /bin/bash signalproof
 
 RUN pip install --no-cache-dir \
+    "playwright==1.50.0" \
     "fastapi>=0.115.0" \
     "uvicorn[standard]>=0.30.0" \
     "httpx>=0.27.0" \
