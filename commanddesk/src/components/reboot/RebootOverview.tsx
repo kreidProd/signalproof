@@ -12,6 +12,7 @@ import { useState } from 'react';
 import { useCommandStore } from '../../store/useCommandStore';
 import { LoadingState } from '@/components/ui';
 import { ProgressRing } from '../IssueStatusIcon';
+import { CompactPagination } from '@/components/arc';
 import {
   formatClientName,
   formatCount,
@@ -22,7 +23,6 @@ import {
   MissingBadge,
   ModePill,
   MonteCarloBar,
-  PaginationBar,
   SectionHeader,
 } from './RebootPrimitives';
 
@@ -273,7 +273,7 @@ export function RebootOverview() {
             </tbody>
           </table>
         </div>
-        <PaginationBar page={page} pageSize={6} total={visibleClients.length} onPageChange={setPage} />
+        <CompactPagination page={page} pageSize={6} total={visibleClients.length} onPageChange={setPage} />
       </div>
     </div>
   );

@@ -167,7 +167,8 @@ export type RebootTab =
   | 'intel'
   | 'ml_optimizer'
   | 'moneyball'
-  | 'approvals';
+  | 'approvals'
+  | 'component_sheet';
 
 export interface IntelLesson {
   id: string;
@@ -510,6 +511,8 @@ export interface AdsRsaItem {
   status: string;
   ad_strength: string;
   h1_only_compliant: boolean;
+  display_url?: string;
+  descriptions?: string[];
   headlines: { text: string; pinned: string | null }[];
 }
 
