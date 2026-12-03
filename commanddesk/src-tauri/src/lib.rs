@@ -8,6 +8,7 @@ pub mod mcp;
 pub mod models;
 pub mod monte_carlo;
 pub mod passkey_auth;
+pub mod reboot_audit;
 pub mod reboot_intel;
 pub mod reboot_ml;
 pub mod reboot_ops;

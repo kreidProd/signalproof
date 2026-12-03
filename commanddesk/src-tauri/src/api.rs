@@ -174,6 +174,8 @@ pub fn build_router_with_state(state: AppState) -> Router {
         .route("/api/reboot/clients/:client_key/profile", get(reboot_client_profile_handler))
         .route("/api/reboot/clients/:client_key/chat", post(reboot_client_chat_handler))
         .route("/api/reboot/clients/:client_key/config", post(reboot_client_config_handler))
+        .route("/api/reboot/clients/:client_key/health-audit", get(reboot_client_health_audit_handler))
+        .route("/api/reboot/clients/:client_key/health-audit/run", post(reboot_client_health_audit_run_handler))
         .route("/api/reboot/ml/status", get(reboot_ml_status_handler))
         .route("/api/reboot/ml/weights", post(reboot_ml_weights_handler))
         .route("/api/reboot/ml/run", post(reboot_ml_run_handler))
@@ -187,6 +189,7 @@ pub fn build_router_with_state(state: AppState) -> Router {
         .route("/api/reboot/vps/jobs/:unit/logs", get(reboot_vps_logs_handler))
         .route("/api/webhooks/github", post(webhooks::github_webhook_handler))
         .route("/api/webhooks/slack", post(webhooks::slack_webhook_handler))
+        .route("/api/webhooks/ads-health-change", post(ads_health_change_webhook_handler))
         .route("/api/webhooks/gmail", post(webhooks::gmail_webhook_handler))
         .route("/api/import/linear", post(import_linear_handler))
         .route("/api/internal/refresh", post(internal_refresh_handler))
@@ -631,6 +634,62 @@ async fn reboot_approval_decide_handler(
 
 async fn reboot_monte_carlo_handler(State(state): State<AppState>) -> Response {
     Json(reboot_ops::get_monte_carlo_report(&state.db).await).into_response()
+}
+
+#[derive(serde::Deserialize)]
+struct AdsHealthWebhookInput {
+    client_key: String,
+    cid: String,
+    #[serde(default)]
+    previous_keywords: Vec<crate::reboot_audit::KeywordVital>,
+    #[serde(default)]
+    previous_ads: Vec<crate::reboot_audit::AdVital>,
+    #[serde(default)]
+    current_keywords: Vec<crate::reboot_audit::KeywordVital>,
+    #[serde(default)]
+    current_ads: Vec<crate::reboot_audit::AdVital>,
+}
+
+async fn ads_health_change_webhook_handler(
+    Json(input): Json<AdsHealthWebhookInput>,
+) -> Json<serde_json::Value> {
+    let prev = crate::reboot_audit::evaluate_health(
+        &input.client_key,
+        &input.cid,
+        &input.previous_keywords,
+        &input.previous_ads,
+        String::new(),
+    );
+    let next = crate::reboot_audit::evaluate_health(
+        &input.client_key,
+        &input.cid,
+        &input.current_keywords,
+        &input.current_ads,
+        String::new(),
+    );
+    let event = crate::reboot_audit::diff_health_transition(&prev, &next);
+    Json(serde_json::json!({
+        "ok": true,
+        "state_changed": event.is_some(),
+        "event": event,
+        "audit": next
+    }))
+}
+
+async fn reboot_client_health_audit_handler(
+    Path(client_key): Path<String>,
+) -> Json<serde_json::Value> {
+    let cid = if client_key == "sns-roofing" { "7652614543" } else { "" };
+    let report = crate::reboot_audit::evaluate_health(&client_key, cid, &[], &[], String::new());
+    Json(serde_json::json!({ "ok": true, "audit": report }))
+}
+
+async fn reboot_client_health_audit_run_handler(
+    Path(client_key): Path<String>,
+) -> Json<serde_json::Value> {
+    let cid = if client_key == "sns-roofing" { "7652614543" } else { "" };
+    let report = crate::reboot_audit::run_on_demand_audit(&client_key, cid, 14);
+    Json(serde_json::json!({ "ok": true, "audit": report }))
 }
 
 async fn reboot_client_profile_handler(
