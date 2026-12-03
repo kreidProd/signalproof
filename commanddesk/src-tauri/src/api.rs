@@ -173,6 +173,7 @@ pub fn build_router_with_state(state: AppState) -> Router {
         .route("/api/reboot/monte-carlo", get(reboot_monte_carlo_handler))
         .route("/api/reboot/clients/:client_key/profile", get(reboot_client_profile_handler))
         .route("/api/reboot/clients/:client_key/chat", post(reboot_client_chat_handler))
+        .route("/api/reboot/clients/:client_key/config", post(reboot_client_config_handler))
         .route("/api/reboot/ml/status", get(reboot_ml_status_handler))
         .route("/api/reboot/ml/weights", post(reboot_ml_weights_handler))
         .route("/api/reboot/ml/run", post(reboot_ml_run_handler))
@@ -651,6 +652,20 @@ async fn reboot_client_chat_handler(
         Ok(msgs) => {
             notify_sync(&state.tx);
             Json(msgs).into_response()
+        }
+        Err((code, msg)) => status_err(code, msg),
+    }
+}
+
+async fn reboot_client_config_handler(
+    State(state): State<AppState>,
+    Path(client_key): Path<String>,
+    Json(input): Json<reboot_profile::UpdateClientConfigInput>,
+) -> Response {
+    match reboot_profile::update_client_config(&client_key, &input.field, &input.value).await {
+        Ok(res) => {
+            notify_sync(&state.tx);
+            Json(res).into_response()
         }
         Err((code, msg)) => status_err(code, msg),
     }

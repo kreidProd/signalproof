@@ -61,6 +61,11 @@ def fallback_payload(
                     "status": "ENABLED",
                     "ad_strength": "GOOD",
                     "h1_only_compliant": True,
+                    "display_url": "ssroofingandconstruction.net/texarkana",
+                    "descriptions": [
+                        "Licensed & insured Texarkana roofers. Free storm damage inspections & written estimates.",
+                        "24/7 emergency tarping, leak repair, and full shingle or metal roof replacement.",
+                    ],
                     "headlines": [
                         {"text": "Texarkana TX Roofers", "pinned": "HEADLINE_1"},
                         {"text": "Licensed Texarkana Roofers", "pinned": "HEADLINE_1"},
@@ -76,6 +81,11 @@ def fallback_payload(
                     "status": "ENABLED",
                     "ad_strength": "EXCELLENT",
                     "h1_only_compliant": True,
+                    "display_url": "ssroofingandconstruction.net/roof-replacement",
+                    "descriptions": [
+                        "Full shingle & storm re-roofing in Texarkana. Transparent pricing & fast scheduling.",
+                        "Serving Texarkana TX-AR homeowners. Book your free roof inspection today.",
+                    ],
                     "headlines": [
                         {"text": "Texarkana Roof Replacement", "pinned": None},
                         {"text": "Full Shingle & Storm Re-Roof", "pinned": None},
@@ -168,7 +178,11 @@ cid = sys.argv[1].replace('-', '')
 ga = _client.ga()
 q_ads = '''
 SELECT campaign.name, ad_group.name, ad_group_ad.status, ad_group_ad.ad_strength,
-       ad_group_ad.ad.responsive_search_ad.headlines
+       ad_group_ad.ad.responsive_search_ad.headlines,
+       ad_group_ad.ad.responsive_search_ad.descriptions,
+       ad_group_ad.ad.responsive_search_ad.path1,
+       ad_group_ad.ad.responsive_search_ad.path2,
+       ad_group_ad.ad.final_urls
 FROM ad_group_ad
 WHERE ad_group_ad.ad.type = RESPONSIVE_SEARCH_AD AND campaign.status = ENABLED AND ad_group_ad.status != REMOVED
 LIMIT 25'''
@@ -189,12 +203,20 @@ for row in ga.search(customer_id=cid, query=q_ads):
         if pin_name:
             pins.add(pin_name)
         hls.append({'text': h.text, 'pinned': pin_name})
+    descs = [d.text for d in row.ad_group_ad.ad.responsive_search_ad.descriptions if getattr(d, 'text', None)]
+    final_urls = list(row.ad_group_ad.ad.final_urls or [])
+    base_url = final_urls[0].replace('https://', '').replace('http://', '').rstrip('/') if final_urls else 'example.com'
+    p1 = (row.ad_group_ad.ad.responsive_search_ad.path1 or '').strip('/')
+    p2 = (row.ad_group_ad.ad.responsive_search_ad.path2 or '').strip('/')
+    disp = '/'.join([seg for seg in [base_url, p1, p2] if seg])
     rsas.append({
         'campaign': row.campaign.name,
         'ad_group': row.ad_group.name,
         'status': row.ad_group_ad.status.name,
         'ad_strength': row.ad_group_ad.ad_strength.name,
         'h1_only_compliant': pins.issubset({'HEADLINE_1'}),
+        'display_url': disp,
+        'descriptions': descs,
         'headlines': hls,
     })
 for row in ga.search(customer_id=cid, query=q_kw):
@@ -322,6 +344,51 @@ def fetch_bing_live(bing_site: str | None, env_vars: dict[str, str]) -> dict[str
         return {"connected": False, "site_url": site_url, "status_note": f"Bing unreachable: {str(exc)[:80]}", "clicks_7d": None, "impressions_7d": None, "indexed_pages": None}
 
 
+def fetch_google_ads_spend(customer_id: str | None, start_date: str, end_date: str) -> dict[str, Any]:
+    if not customer_id or not start_date or not end_date:
+        return {"spend_usd": None, "clicks": 0, "conversions": 0.0}
+    if not ADS_VENV_PYTHON.exists() or not (ADS_SCRIPTS_DIR / "_client.py").exists():
+        return {"spend_usd": None, "clicks": 0, "conversions": 0.0}
+    inline_py = """
+import json, sys
+sys.path.insert(0, '.')
+import _client
+cid, start_d, end_d = sys.argv[1].replace('-', ''), sys.argv[2], sys.argv[3]
+ga = _client.ga()
+q = f'''
+SELECT metrics.cost_micros, metrics.clicks, metrics.conversions
+FROM customer
+WHERE segments.date >= '{start_d}' AND segments.date <= '{end_d}'
+'''
+cost_micros = 0
+clicks = 0
+conv = 0.0
+for row in ga.search(customer_id=cid, query=q):
+    cost_micros += int(row.metrics.cost_micros)
+    clicks += int(row.metrics.clicks)
+    conv += float(row.metrics.conversions)
+print(json.dumps({
+    'spend_usd': round(cost_micros / 1_000_000.0, 2),
+    'clicks': clicks,
+    'conversions': round(conv, 2),
+}))
+"""
+    try:
+        proc = subprocess.run(
+            [str(ADS_VENV_PYTHON), "-c", inline_py, customer_id, start_date, end_date],
+            cwd=str(ADS_SCRIPTS_DIR),
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+        )
+        if proc.returncode != 0:
+            return {"spend_usd": None, "clicks": 0, "conversions": 0.0}
+        return json.loads(proc.stdout)
+    except Exception:
+        return {"spend_usd": None, "clicks": 0, "conversions": 0.0}
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Reboot Client Profile Connectors")
     parser.add_argument("--client", required=True)
@@ -329,13 +396,19 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--ga4-id", default="")
     parser.add_argument("--clarity-id", default="")
     parser.add_argument("--bing-site", default="")
-    parser.add_argument("--mode", default="fallback", choices=["live", "fallback"])
+    parser.add_argument("--start", default="")
+    parser.add_argument("--end", default="")
+    parser.add_argument("--mode", default="fallback", choices=["live", "fallback", "spend"])
     args = parser.parse_args(argv)
 
     cid = args.customer_id.strip() or None
     ga4 = args.ga4_id.strip() or None
     clarity = args.clarity_id.strip() or None
     bing_site = args.bing_site.strip() or None
+
+    if args.mode == "spend":
+        print(json.dumps(fetch_google_ads_spend(cid, args.start.strip(), args.end.strip())))
+        return 0
 
     if args.mode == "fallback":
         print(json.dumps(fallback_payload(args.client, cid, ga4, clarity, bing_site)))

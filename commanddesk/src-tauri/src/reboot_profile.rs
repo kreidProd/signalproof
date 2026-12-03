@@ -825,6 +825,255 @@ pub async fn send_client_chat(
     Ok(query_chat_history(db, client_key))
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct GbpQueueItem {
+    pub id: String,
+    pub client_id: String,
+    pub external_job_id: Option<String>,
+    pub job_type: Option<String>,
+    pub what_we_found: Option<String>,
+    pub photo_urls: Vec<String>,
+    pub gbp_post_status: Option<String>,
+    pub created_at: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct EnqueueGbpPostInput {
+    pub post_copy: String,
+    pub cta_type: String,
+    pub photo_base64: Option<String>,
+    pub photo_filename: Option<String>,
+    pub photo_content_type: Option<String>,
+    pub photo_url: Option<String>,
+}
+
+fn sanitize_storage_filename(raw: &str) -> String {
+    let cleaned: String = raw
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() || c == '.' || c == '-' || c == '_' { c } else { '_' })
+        .collect();
+    let trimmed = cleaned.trim_matches('.');
+    if trimmed.is_empty() { "photo.jpg".to_string() } else { trimmed.to_string() }
+}
+
+fn decode_base64(input: &str) -> Result<Vec<u8>, String> {
+    let raw = input.split(',').next_back().unwrap_or(input).trim();
+    let mut out = Vec::with_capacity(raw.len() * 3 / 4);
+    let mut buf: u32 = 0;
+    let mut bits: u8 = 0;
+    for b in raw.bytes() {
+        if b == b'=' || b.is_ascii_whitespace() {
+            continue;
+        }
+        let val = match b {
+            b'A'..=b'Z' => b - b'A',
+            b'a'..=b'z' => b - b'a' + 26,
+            b'0'..=b'9' => b - b'0' + 52,
+            b'+' => 62,
+            b'/' => 63,
+            _ => return Err("Invalid base64 character".to_string()),
+        };
+        buf = (buf << 6) | u32::from(val);
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            out.push(((buf >> bits) & 0xFF) as u8);
+        }
+    }
+    Ok(out)
+}
+
+async fn upload_gbp_photo_to_storage(
+    client: &reqwest::Client,
+    supa_url: &str,
+    supa_key: &str,
+    client_key: &str,
+    filename: &str,
+    content_type: &str,
+    bytes: Vec<u8>,
+) -> Result<String, (u16, String)> {
+    let safe_name = sanitize_storage_filename(filename);
+    let object_path = format!("gbp/{}/{}-{}", client_key, uuid::Uuid::new_v4(), safe_name);
+    let upload_url = format!("{}/storage/v1/object/demo-assets/{}", supa_url.trim_end_matches('/'), object_path);
+    let resp = client
+        .post(&upload_url)
+        .header("apikey", supa_key)
+        .header("Authorization", format!("Bearer {supa_key}"))
+        .header("Content-Type", content_type)
+        .header("x-upsert", "true")
+        .body(bytes)
+        .send()
+        .await
+        .map_err(|e| (502, format!("Storage upload failed: {e}")))?;
+    if !resp.status().is_success() {
+        let txt = resp.text().await.unwrap_or_default();
+        return Err((502, format!("Storage upload error: {txt}")));
+    }
+    Ok(format!("{}/storage/v1/object/public/demo-assets/{}", supa_url.trim_end_matches('/'), object_path))
+}
+
+/// Fetches queued and published GBP posts from `seo_jobs` for a client.
+pub async fn get_gbp_queue(client_key: &str) -> Result<Vec<GbpQueueItem>, (u16, String)> {
+    let cfg = load_supabase_config().ok_or((500, "Supabase config missing".to_string()))?;
+    let (supa_url, supa_key) = (cfg.ops_url, cfg.ops_key);
+    let client = reqwest::Client::new();
+    let url = format!(
+        "{}/rest/v1/seo_jobs?client_id=eq.{}&select=id,client_id,external_job_id,job_type,what_we_found,photo_urls,gbp_post_status,created_at&order=created_at.desc&limit=50",
+        supa_url.trim_end_matches('/'),
+        client_key
+    );
+    let resp = client
+        .get(&url)
+        .header("apikey", &supa_key)
+        .header("Authorization", format!("Bearer {supa_key}"))
+        .send()
+        .await
+        .map_err(|e| (502, format!("GBP queue fetch failed: {e}")))?;
+    if !resp.status().is_success() {
+        let txt = resp.text().await.unwrap_or_default();
+        return Err((502, format!("GBP queue error: {txt}")));
+    }
+    resp.json::<Vec<GbpQueueItem>>().await.map_err(|e| (502, format!("GBP queue parse error: {e}")))
+}
+
+/// Uploads an optional photo to Supabase Storage and queues a GBP post in `seo_jobs` + `change_log`.
+pub async fn enqueue_gbp_post(client_key: &str, input: EnqueueGbpPostInput) -> Result<GbpQueueItem, (u16, String)> {
+    let copy = input.post_copy.trim();
+    if copy.is_empty() {
+        return Err((400, "Post copy cannot be empty".to_string()));
+    }
+    let cfg = load_supabase_config().ok_or((500, "Supabase config missing".to_string()))?;
+    let (supa_url, supa_key) = (cfg.ops_url, cfg.ops_key);
+    let client = reqwest::Client::new();
+    let mut photo_urls: Vec<String> = Vec::new();
+    if let Some(b64) = input.photo_base64.as_deref().filter(|s| !s.trim().is_empty()) {
+        let bytes = decode_base64(b64).map_err(|e| (400, e))?;
+        let fname = input.photo_filename.as_deref().unwrap_or("photo.jpg");
+        let ctype = input.photo_content_type.as_deref().unwrap_or("image/jpeg");
+        let pub_url = upload_gbp_photo_to_storage(&client, &supa_url, &supa_key, client_key, fname, ctype, bytes).await?;
+        photo_urls.push(pub_url);
+    } else if let Some(u) = input.photo_url.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        photo_urls.push(u.to_string());
+    }
+
+    let cta = if input.cta_type.trim().is_empty() { "BOOK" } else { input.cta_type.trim() };
+    let job_key = format!("manual-{}", uuid::Uuid::new_v4());
+    let payload = json!({
+        "client_id": client_key,
+        "external_job_id": job_key,
+        "town": "Local",
+        "job_type": cta,
+        "what_we_found": copy,
+        "photo_urls": photo_urls,
+        "completed_at": now_iso(),
+        "gbp_post_status": "queued"
+    });
+    let insert_url = format!("{}/rest/v1/seo_jobs", supa_url.trim_end_matches('/'));
+    let resp = client
+        .post(&insert_url)
+        .header("apikey", &supa_key)
+        .header("Authorization", format!("Bearer {supa_key}"))
+        .header("Prefer", "return=representation")
+        .json(&payload)
+        .send()
+        .await
+        .map_err(|e| (502, format!("GBP queue insert failed: {e}")))?;
+    if !resp.status().is_success() {
+        let txt = resp.text().await.unwrap_or_default();
+        return Err((502, format!("GBP queue insert error: {txt}")));
+    }
+    let rows = resp.json::<Vec<GbpQueueItem>>().await.map_err(|e| (502, format!("GBP queue parse error: {e}")))?;
+    let item = rows.into_iter().next().ok_or((502, "No row returned from seo_jobs".to_string()))?;
+
+    let log_url = format!("{}/rest/v1/change_log", supa_url.trim_end_matches('/'));
+    let _ = client
+        .post(&log_url)
+        .header("apikey", &supa_key)
+        .header("Authorization", format!("Bearer {supa_key}"))
+        .json(&json!({
+            "client_key": client_key,
+            "module": "seo",
+            "event": "gbp_post_queued",
+            "detail": { "seo_job_id": item.id, "cta_type": cta, "has_photo": !item.photo_urls.is_empty() }
+        }))
+        .send()
+        .await;
+
+    Ok(item)
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct UpdateClientConfigInput {
+    pub field: String,
+    pub value: String,
+}
+
+const ALLOWED_CONFIG_FIELDS: [&str; 6] = [
+    "google_ads_customer_id",
+    "google_ads_conversion_id",
+    "ga4_property_id",
+    "clarity_project_id",
+    "bing_site_url",
+    "launch_date",
+];
+
+pub async fn update_client_config(
+    client_key: &str,
+    field: &str,
+    value: &str,
+) -> Result<Value, (u16, String)> {
+    if !ALLOWED_CONFIG_FIELDS.contains(&field) {
+        return Err((400, format!("Unsupported config field: {field}")));
+    }
+    let trimmed = value.trim();
+    if trimmed.is_empty() {
+        return Err((400, "Config value cannot be empty".to_string()));
+    }
+    let Some(cfg) = load_supabase_config() else {
+        return Ok(json!({ "ok": true, "mode": "local_fallback", "field": field, "value": trimmed }));
+    };
+
+    let patch_body = if field == "launch_date" {
+        let rows = pg_get_rows(
+            &cfg.ops_url,
+            &cfg.ops_key,
+            &format!("clients?client_id=eq.{client_key}&select=goal"),
+        )
+        .await
+        .unwrap_or_default();
+        let mut goal = rows
+            .first()
+            .and_then(|r| r.get("goal"))
+            .cloned()
+            .filter(|v| v.is_object())
+            .unwrap_or_else(|| json!({}));
+        if let Some(obj) = goal.as_object_mut() {
+            obj.insert("start_date".to_string(), json!(trimmed));
+        }
+        json!({ "goal": goal })
+    } else {
+        json!({ field: trimmed })
+    };
+
+    reboot_ops::pg_patch_ops(
+        &cfg.ops_url,
+        &cfg.ops_key,
+        &format!("clients?client_id=eq.{client_key}"),
+        &patch_body,
+    )
+    .await
+    .map_err(|e| (502, e))?;
+
+    reboot_ops::invalidate_reboot_cache();
+    if let Some(map) = CONNECTOR_CACHE.get() {
+        if let Ok(mut guard) = map.lock() {
+            guard.retain(|k, _| !k.starts_with(&format!("{client_key}:")));
+        }
+    }
+
+    Ok(json!({ "ok": true, "mode": "live", "field": field, "value": trimmed }))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -887,5 +1136,14 @@ mod tests {
         assert_eq!(classify_gemini_http_error(401), "ERR_AUTH_UNAUTHORIZED");
         assert_eq!(classify_gemini_http_error(504), "ERR_NETWORK_TIMEOUT");
         assert_eq!(classify_gemini_http_error(500), "ERR_UNKNOWN");
+    }
+
+    #[test]
+    fn sanitizes_filename_and_decodes_base64() {
+        assert_eq!(sanitize_storage_filename("../my photo (1).png"), "_my_photo__1_.png");
+        assert_eq!(sanitize_storage_filename("..."), "photo.jpg");
+        let decoded = decode_base64("data:image/png;base64,SGVsbG8=").unwrap();
+        assert_eq!(decoded, b"Hello");
+        assert!(decode_base64("not*valid!").is_err());
     }
 }

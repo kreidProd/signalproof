@@ -11,6 +11,7 @@ import { MilestonesTimeline, NewMilestoneModal } from './components/MilestonesTi
 import { Sidebar } from './components/Sidebar';
 import { TopBar } from './components/TopBar';
 import { RebootApprovalsView } from './components/reboot/RebootApprovalsView';
+import { ComponentSheetView } from './components/reboot/ComponentSheetView';
 import { PersistentOpsChat } from './components/reboot/PersistentOpsChat';
 import { RebootClientProfile } from './components/reboot/RebootClientProfile';
 import { RebootCooDesk } from './components/reboot/RebootCooDesk';
@@ -83,6 +84,7 @@ const REBOOT_TAB_RENDERERS: Record<RebootTab, () => React.ReactNode> = {
   ml_optimizer: () => <RebootMlOptimizerView mode="optimizer" />,
   moneyball: () => <RebootMonteCarloView />,
   approvals: () => <RebootApprovalsView />,
+  component_sheet: () => <ComponentSheetView />,
 };
 
 function renderRebootTab(tab: RebootTab) {

@@ -313,6 +313,58 @@ export const api = {
     });
   },
 
+  updateRebootClientConfig(
+    clientKey: string,
+    field: string,
+    value: string,
+  ): Promise<{ ok: boolean; mode: string; field: string; value: string }> {
+    return httpRequest(`/api/reboot/clients/${encodeURIComponent(clientKey)}/config`, {
+      method: 'POST',
+      body: JSON.stringify({ field, value }),
+    });
+  },
+
+  getGbpQueue(clientKey: string): Promise<
+    Array<{
+      id: string;
+      client_id: string;
+      external_job_id: string | null;
+      job_type: string | null;
+      what_we_found: string | null;
+      photo_urls: string[];
+      gbp_post_status: string | null;
+      created_at: string | null;
+    }>
+  > {
+    return httpRequest(`/api/reboot/clients/${encodeURIComponent(clientKey)}/gbp-queue`);
+  },
+
+  enqueueGbpPost(
+    clientKey: string,
+    input: {
+      post_copy: string;
+      cta_type: string;
+      photo_base64?: string;
+      photo_filename?: string;
+      photo_content_type?: string;
+      photo_url?: string;
+    },
+  ): Promise<{
+    id: string;
+    client_id: string;
+    external_job_id: string | null;
+    job_type: string | null;
+    what_we_found: string | null;
+    photo_urls: string[];
+    gbp_post_status: string | null;
+    created_at: string | null;
+  }> {
+    return httpRequest(`/api/reboot/clients/${encodeURIComponent(clientKey)}/gbp-queue`, {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  },
+
   fetchRebootMlStatus(orgId?: string): Promise<MlStatusPayload> {
     const q = orgId ? `?org_id=${encodeURIComponent(orgId)}` : '';
     return httpRequest(`/api/reboot/ml/status${q}`);

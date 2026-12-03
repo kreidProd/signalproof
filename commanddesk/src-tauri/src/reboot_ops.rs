@@ -698,13 +698,145 @@ fn sum_opt<I: Iterator<Item = f64>>(iter: I) -> Option<f64> {
     if any { Some((sum * 100.0).round() / 100.0) } else { None }
 }
 
+fn find_connector_script() -> Option<std::path::PathBuf> {
+    for rel in [
+        "scripts/reboot_client_connectors.py",
+        "../scripts/reboot_client_connectors.py",
+        "/Users/kendallreid/dev/signalproof/commanddesk/scripts/reboot_client_connectors.py",
+    ] {
+        let p = std::path::PathBuf::from(rel);
+        if p.exists() {
+            return Some(p);
+        }
+    }
+    None
+}
+
+pub(crate) fn aggregate_crm_jobs(jobs: &[Value], start_date: Option<&str>) -> Value {
+    let mut leads = 0u64;
+    let mut booked = 0u64;
+    let mut showed = 0u64;
+    let mut signed = 0u64;
+
+    for job in jobs {
+        if let Some(start) = start_date {
+            if let Some(created) = str_field(job, "created_at") {
+                let date_part = created.get(0..10).unwrap_or("");
+                if !date_part.is_empty() && date_part < start {
+                    continue;
+                }
+            }
+        }
+        leads += 1;
+        let stage = str_field(job, "stage").unwrap_or_default().to_lowercase();
+        let has_insp = str_field(job, "inspection_at").is_some();
+        let is_signed = matches!(
+            stage.as_str(),
+            "signed" | "contract_signed" | "scheduled" | "installed" | "paid" | "completed"
+        );
+        let is_showed = is_signed
+            || matches!(
+                stage.as_str(),
+                "inspection_done" | "inspected" | "quoted" | "quote_sent"
+            );
+        let is_booked = is_showed || has_insp || stage == "inspection_booked";
+
+        if is_booked {
+            booked += 1;
+        }
+        if is_showed {
+            showed += 1;
+        }
+        if is_signed {
+            signed += 1;
+        }
+    }
+
+    json!({
+        "leads": leads as f64,
+        "booked": booked as f64,
+        "showed": showed as f64,
+        "signed": signed as f64,
+    })
+}
+
+async fn fetch_crm_funnel_map(
+    cfg: &SupabaseConfig,
+    http: &reqwest::Client,
+    raw_clients: &[Value],
+) -> HashMap<String, Value> {
+    let mut out = HashMap::new();
+    let (Some(crm_url), Some(crm_key)) = (&cfg.crm_url, &cfg.crm_key) else {
+        return out;
+    };
+    for row in raw_clients {
+        let Some(client_id) = str_field(row, "client_id") else { continue; };
+        if str_field(row, "crm_type").as_deref() != Some("reboot_crm") {
+            continue;
+        }
+        let Some(ext_id) = str_field(row, "crm_external_id").filter(|s| !s.trim().is_empty()) else {
+            continue;
+        };
+        let start_date = row
+            .get("goal")
+            .and_then(|g| g.get("start_date"))
+            .and_then(|s| s.as_str());
+        let path = format!(
+            "jobs?company_id=eq.{ext_id}&deleted_at=is.null&select=id,stage,created_at,inspection_at"
+        );
+        if let Some(jobs) = pg_get(http, crm_url, crm_key, &path).await {
+            out.insert(client_id, aggregate_crm_jobs(&jobs, start_date));
+        }
+    }
+    out
+}
+
+async fn fetch_live_ads_spend(
+    client_id: &str,
+    customer_id: &str,
+    start_date: &str,
+    end_date: &str,
+) -> Option<f64> {
+    let cache_key = format!("spend:{client_id}:{start_date}");
+    if let Some(cached) = cache_get::<f64>(&cache_key, 300) {
+        return Some(cached);
+    }
+    let script = find_connector_script()?;
+    let today = Utc::now().format("%Y-%m-%d").to_string();
+    let effective_end = if end_date > today.as_str() { today.as_str() } else { end_date };
+    let out = tokio::process::Command::new("python3")
+        .arg(script)
+        .args([
+            "--client",
+            client_id,
+            "--customer-id",
+            customer_id,
+            "--start",
+            start_date,
+            "--end",
+            effective_end,
+            "--mode",
+            "spend",
+        ])
+        .output()
+        .await
+        .ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let parsed: Value = serde_json::from_slice(&out.stdout).ok()?;
+    let spend = f64_field(&parsed, "spend_usd")?;
+    cache_set(&cache_key, &spend);
+    Some(spend)
+}
+
 async fn load_live_overview(
     _db: &AppDatabase,
 ) -> Option<(String, Vec<RebootClientRow>, usize, usize, RebootCroPayload)> {
     let cfg = load_supabase_config()?;
     let http = http_client()?;
     let (raw_clients_opt, snaps_opt, approvals_opt, heartbeats_opt, cro) = tokio::join!(
-        pg_get(&http, &cfg.ops_url, &cfg.ops_key, "clients?select=client_id,display_name,metro,state,active,goal,crm_type,crm_external_id,storm&order=display_name.asc"),
+        pg_get(&http, &cfg.ops_url, &cfg.ops_key, "clients?select=client_id,display_name,metro,state,active,goal,crm_type,crm_external_id,google_ads_customer_id,storm&order=display_name.asc"),
         pg_get(&http, &cfg.ops_url, &cfg.ops_key, "daily_snapshots?select=client_key,data_date,totals&order=data_date.desc&limit=500"),
         pg_get(&http, &cfg.ops_url, &cfg.ops_key, "approvals?select=id,status,expires_at&status=eq.pending"),
         pg_get(&http, &cfg.ops_url, &cfg.ops_key, "heartbeats?select=job,alerted_at,last_ok_at"),
@@ -715,8 +847,39 @@ async fn load_live_overview(
     let approvals = approvals_opt.unwrap_or_default();
     let heartbeats = heartbeats_opt.unwrap_or_default();
 
-    let f_map = HashMap::new();
-    let clients: Vec<RebootClientRow> = raw_clients.iter().filter_map(|r| build_client_row(r, &f_map, &snaps)).collect();
+    let mut f_map = fetch_crm_funnel_map(&cfg, &http, &raw_clients).await;
+    for row in &raw_clients {
+        let active = row.get("active").and_then(|b| b.as_bool()).unwrap_or(false);
+        if !active {
+            continue;
+        }
+        let Some(cid_key) = str_field(row, "client_id") else { continue; };
+        let Some(ads_cid) = str_field(row, "google_ads_customer_id")
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty() && s != "none" && s.chars().any(|c| c.is_ascii_digit()))
+        else {
+            continue;
+        };
+        let start = row
+            .get("goal")
+            .and_then(|g| g.get("start_date"))
+            .and_then(|s| s.as_str())
+            .unwrap_or("2026-11-01");
+        let end = row
+            .get("goal")
+            .and_then(|g| g.get("end_date"))
+            .and_then(|s| s.as_str())
+            .unwrap_or("2027-01-31");
+        if let Some(live_spend) = fetch_live_ads_spend(&cid_key, &ads_cid, start, end).await {
+            let entry = f_map.entry(cid_key).or_insert_with(|| json!({}));
+            if let Some(obj) = entry.as_object_mut() {
+                obj.insert("spend".to_string(), json!(live_spend));
+            }
+        }
+    }
+
+    let f_ref_map: HashMap<String, &Value> = f_map.iter().map(|(k, v)| (k.clone(), v)).collect();
+    let clients: Vec<RebootClientRow> = raw_clients.iter().filter_map(|r| build_client_row(r, &f_ref_map, &snaps)).collect();
     let pending = approvals
         .iter()
         .filter(|a| map_approval_ui_state("pending", str_field(a, "expires_at").as_deref()) == "Needs Kendall")
